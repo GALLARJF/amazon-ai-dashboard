@@ -32,4 +32,21 @@ check("rotación: 200 uds a 100/mes = 60 días de cobertura; capital 2.510 €",
 s = [P.escalabilidad(n, 100, 49.90, 12.55) for n in (1, 6, 20, 40)]
 check("escalabilidad: plan/producto cae (39→0,98 €), capital lineal (2.510→100.400 €), contribución por producto crece al diluir el plan", [x["plan_por_producto_mes"] for x in s] == sorted([x["plan_por_producto_mes"] for x in s], reverse=True) and s[3]["capital_inventario"] == 100400.0 and s[0]["capital_inventario"] == 2510.0 and s[3]["contribucion_por_producto_mes"] > s[0]["contribucion_por_producto_mes"], s)
 check("PVP ≤ umbral FBA bajo precio marca aviso (fuera de alcance de la tabla)", P.anatomia("ES", 11.0, 3)["aviso_precio_bajo"] and not P.anatomia("ES", 49.9, 12.55)["aviso_precio_bajo"])
+
+# --- Correcciones de auditoría 7255268539: plan de cuenta único, TACoS explícito, validación de entradas
+check("reparto 4 países: el plan de 39 €/mes se descuenta UNA vez (no 156 €)", abs(r["contribucion_antes_plan"] - r["contribucion_total"] - 39.0) < 0.011 and r["plan_cuenta_mes"] == 39.0, r)
+suma = sum(v["contribucion_total_sin_plan"] for v in r["paises"].values()); check("suma de contribuciones por país − plan = total (coherencia de costes)", abs(suma - 39.0 - r["contribucion_total"]) < 0.05)
+un = P.reparto_efn(200, {"ES": 1, "FR": 1, "DE": 1, "IT": 1}, 49.90, 12.55, tacos=0.0); con = P.reparto_efn(200, {"ES": 1, "FR": 1, "DE": 1, "IT": 1}, 49.90, 12.55, tacos=0.10)
+neto_tot = sum(v["unidades"] * 49.90 / (1 + float(P.IVA[k])) for k, v in con["paises"].items())
+check("TACoS = % de ventas NETAS sin IVA: la diferencia 0 % vs 10 % es el 10 % de la venta neta total", abs((un["contribucion_total"] - con["contribucion_total"]) - 0.10 * float(neto_tot)) < 1.5 and con["tacos_base"] == "ventas netas sin IVA")
+def falla(f, *a, **k):
+    try: f(*a, **k); return False
+    except ValueError: return True
+W = {"ES": 1, "FR": 1, "DE": 1, "IT": 1}
+check("entradas inválidas rechazadas: unidades 0/negativas, pesos negativos o suma 0, país desconocido, PVP ≤ 0, coste negativo, TACoS fuera de [0,1)",
+      all([falla(P.reparto_efn, 0, W, 49.9, 12.55), falla(P.reparto_efn, -5, W, 49.9, 12.55), falla(P.reparto_efn, 200, {"ES": -1, "FR": 2, "DE": 0, "IT": 0}, 49.9, 12.55),
+           falla(P.reparto_efn, 200, {"ES": 0, "FR": 0, "DE": 0, "IT": 0}, 49.9, 12.55), falla(P.reparto_efn, 200, {"XX": 1}, 49.9, 12.55), falla(P.reparto_efn, 200, W, 0, 12.55),
+           falla(P.reparto_efn, 200, W, 49.9, -1), falla(P.reparto_efn, 200, W, 49.9, 12.55, tacos=1.2), falla(P.escalabilidad, 0, 100, 49.9, 12.55), falla(P.escalabilidad, 6, 0, 49.9, 12.55)]))
+sc = P.escalabilidad(6, 100, 49.90, 12.55); sc1 = P.escalabilidad(1, 100, 49.90, 12.55)
+check("escalabilidad: el plan de 39 € es único para la cuenta (plan/producto = 39/n)", sc["plan_por_producto_mes"] == 6.5 and sc1["plan_por_producto_mes"] == 39.0)
 print(f"{sum(R)}/{len(R)} OK"); sys.exit(0 if all(R) else 1)

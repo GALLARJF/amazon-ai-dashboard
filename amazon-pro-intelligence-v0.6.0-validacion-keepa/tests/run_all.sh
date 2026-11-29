@@ -91,6 +91,8 @@ run "Auditoría visual autenticada de staging (viewer, 15 pantallas, 1440/390/36
 run "Rediseño F1: Dashboard AHT simplificado (cálculo, filtros, navegación, viewer, capturas)" python3 tests/dash7_test.py
 run "Rediseño F1: Dashboard con usuario autorizado, contexto Director IA y notificaciones" python3 tests/dash7_auth_test.py
 run "Rediseño F2: Benchmarking página completa (API, persistencia, viewer, UI, exportación, capturas)" python3 tests/bench7_test.py
-run "Despliegue: respaldo restaurable y compatibilidad de datos en rollback (ROLLBACK_OLD_ROOT opcional)" python3 tests/rollback_compat_test.py
+run "Despliegue: respaldo restaurable y compatibilidad de datos en rollback (GATE: exige el árbol desplegado)" env ROLLBACK_GATE="${ROLLBACK_GATE:-1}" python3 tests/rollback_compat_test.py
+run "Motor de precios EU: comisión por tramos, EFN, plan único, TACoS, validación, escalabilidad" python3 tests/precios_eu_test.py
+run "Contrato del fixture de estado de entrega (sintético, sin datos privados, detecta estado ausente o inválido)" python3 tests/estado_prueba_contrato_test.py
 echo "RESUMEN: $N suites ejecutadas · $NOK con rc=0 · $((N-NOK)) con fallo · fin $(date -u +%FT%TZ)"
 [ $FAIL -eq 0 ] && echo "TODAS LAS SUITES OK" || { echo "HAY SUITES CON FALLOS"; exit 1; }

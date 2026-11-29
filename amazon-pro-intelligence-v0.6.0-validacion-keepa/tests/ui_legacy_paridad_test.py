@@ -48,7 +48,9 @@ with sync_playwright() as p2:
     b2 = p2.chromium.launch(); pg = b2.new_context(viewport={"width": 1440, "height": 900}).new_page(); pg.goto(f"http://localhost:{port}/"); pg.wait_for_selector("#lgOpen", state="attached"); login(pg); pg.wait_for_selector(".k7[data-k=bruto] .v7")
     def kp(): return {k: pg.inner_text(f".k7[data-k={k}] .v7") for k in KPI_MAP.values()}
     def title(k): return re.sub(r"[()·:—–\\-]", " ", re.sub(r"\s+", " ", pg.inner_text(f".k7[data-k={k}] h4"))).lower().replace("(%)", "%")
-    check("KPI: los 6 indicadores antiguos tienen su tarjeta con título semántico equivalente (legible, con espacios)", all(pg.locator(f".k7[data-k={k}]").count() == 1 for k in KPI_MAP.values()) and all(re.sub(r"\s+", " ", title(k)).replace(" %", "").strip().split()[0] in old for old, k in KPI_MAP.items() for _ in [0]))
+    def norm(s): return re.sub(r"\s+", " ", re.sub(r"[^\wáéíóúñü%]+", " ", s.lower())).strip()
+    check("KPI: título COMPLETO normalizado de cada tarjeta nueva = título del indicador antiguo mapeado (no solo la primera palabra), 1 tarjeta por métrica", all(pg.locator(f".k7[data-k={k}]").count() == 1 for k in KPI_MAP.values()) and all(norm(pg.inner_text(f".k7[data-k={k}] h4")) == norm(old) for old, k in KPI_MAP.items()), {k: norm(pg.inner_text(f".k7[data-k={k}] h4")) for k in KPI_MAP.values()})
+    check("KPI: los 6 títulos antiguos mapeados existían realmente en la navegación antigua", all(old in OLD for old in KPI_MAP), [o for o in KPI_MAP if o not in OLD])
     real = kp(); check("KPI modo real: sin datos de AHT → los seis muestran «Sin datos» (nunca cifras inventadas)", all(v == "Sin datos" for v in real.values()), real)
     pg.evaluate("(()=>{const e=document.getElementById('dmode'); e.value='demo'; e.dispatchEvent(new Event('change'))})()"); pg.wait_for_timeout(1200)
     d = kp(); n = {k: num(v) for k, v in d.items()}

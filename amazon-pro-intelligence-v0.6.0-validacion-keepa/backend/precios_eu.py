@@ -45,13 +45,27 @@ def fee_logistica(pais, modo, temporada, nivel):
     return D(base)
 
 
+TACOS_BASE = "ventas netas sin IVA"
+
+
+def _validar(unidades=None, pesos=None, pvp=None, coste_ud=None, tacos=None):
+    """Rechaza entradas inválidas (nunca se corrige en silencio)."""
+    if unidades is not None and not (D(str(unidades)) > 0): raise ValueError("unidades debe ser > 0")
+    if pesos is not None:
+        if set(pesos) - set(PAISES): raise ValueError("país desconocido en pesos")
+        if any(D(str(v)) < 0 for v in pesos.values()) or not sum(D(str(v)) for v in pesos.values()) > 0: raise ValueError("pesos: no negativos y suma > 0")
+    if pvp is not None and not (D(str(pvp)) > 0): raise ValueError("pvp debe ser > 0")
+    if coste_ud is not None and D(str(coste_ud)) < 0: raise ValueError("coste_ud no puede ser negativo")
+    if tacos is not None and not (0 <= D(str(tacos)) < 1): raise ValueError("tacos debe estar en [0,1)")
+
+
 def anatomia(pais, pvp_bruto, coste_ud, modo="EFN_ES", temporada="alta", nivel="alto", tacos=D("0.10"), ventas_mes=D("100"), volumen_m3=D("0.0006"), dias_stock=D("45"),
-             prep_ud=D("0.60"), provision_ud=D("1.00")):
+             prep_ud=D("0.60"), provision_ud=D("1.00"), incluir_plan=True):
     """Cascada económica por unidad vendida. prep_ud = entrada+preparación+almacén de comercial.py (0,30+0,15+0,15, pendiente); provision_ud = promociones+incidencias (0,50+0,50, estimado)."""
     pvp = D(str(pvp_bruto)); iva = IVA[pais]; neto = pvp / (1 + iva); com, pct = comision(pvp)
     fee = fee_logistica(pais, modo, temporada, nivel); recargo = fee * TARIFAS["recargo_combustible"]["v"]
     alm = D(volumen_m3) * TARIFAS["almacenamiento_m3_mes"]["alta" if temporada == "alta" else "baja"] * (D(dias_stock) / 30)
-    plan = TARIFAS["plan_profesional_mes"]["v"] / D(str(ventas_mes)); ads = neto * D(str(tacos))
+    plan = (TARIFAS["plan_profesional_mes"]["v"] / D(str(ventas_mes))) if incluir_plan else D(0); ads = neto * D(str(tacos))  # TACoS = inversión publicitaria / VENTAS NETAS SIN IVA (igual que comercial.py)
     L = {"pvp_bruto": pvp, "iva": pvp - neto, "venta_neta": neto, "comision_amazon": com, "fba_o_efn": fee, "recargo_combustible": recargo, "almacenamiento": alm,
          "coste_producto": D(str(coste_ud)), "entrada_preparacion": D(str(prep_ud)), "provisiones": D(str(provision_ud)), "plan_prorrateado": plan, "publicidad": ads}
     contrib = neto - com - fee - recargo - alm - L["coste_producto"] - L["entrada_preparacion"] - L["provisiones"] - plan - ads
@@ -87,14 +101,19 @@ def precio_optimo(pais, coste_ud, pvps=None, elasticidad=None, pvp_ref=D("49.90"
 
 
 def reparto_efn(unidades, pesos, pvp, coste_ud, tacos=D("0.10"), temporada="alta", nivel="alto"):
-    """Unidades centralizadas en España vendidas a ES/FR/DE/IT según pesos (HIPÓTESIS del usuario). Devuelve contribución por país y total."""
-    tot = sum(pesos.values()); res = {}; ct = D(0); cap = D(unidades) * D(str(coste_ud))
+    """Unidades centralizadas en España vendidas a ES/FR/DE/IT según pesos (HIPÓTESIS). El plan profesional (39 €/mes) es UNA cuota de cuenta: se descuenta una sola vez
+    (no por país). Se asume que las `unidades` se venden en 1 mes (contribución = del lote). TACoS sobre ventas netas sin IVA."""
+    _validar(unidades, pesos, pvp, coste_ud, tacos)
+    tot = sum(D(str(v)) for v in pesos.values()); res = {}; ct = D(0); cap = D(unidades) * D(str(coste_ud))
     for p in PAISES:
-        u = D(unidades) * D(str(pesos.get(p, 0))) / D(str(tot))
-        a = anatomia(p, pvp, coste_ud, "EFN_ES", temporada, nivel, tacos, ventas_mes=max(u, D(1)))
-        res[p] = {"unidades": float(r2(u)), "contribucion_ud": a["contribucion_ud"], "contribucion_total": float(r2(u * D(str(a["contribucion_ud"])))), "fee_logistica": a["fba_o_efn"]}
-        ct += u * D(str(a["contribucion_ud"]))
-    return {"paises": res, "contribucion_total": float(r2(ct)), "capital_inventario": float(r2(cap)), "contribucion_por_euro_capital": float(r2(ct / cap)) if cap else None}
+        u = D(unidades) * D(str(pesos.get(p, 0))) / tot
+        a = anatomia(p, pvp, coste_ud, "EFN_ES", temporada, nivel, tacos, ventas_mes=D(1), incluir_plan=False)
+        tp = u * D(str(a["contribucion_ud"]))
+        res[p] = {"unidades": float(r2(u)), "contribucion_ud_sin_plan": a["contribucion_ud"], "contribucion_total_sin_plan": float(r2(tp)), "fee_logistica": a["fba_o_efn"]}
+        ct += tp
+    plan = TARIFAS["plan_profesional_mes"]["v"]; neto = ct - plan
+    return {"paises": res, "plan_cuenta_mes": float(plan), "contribucion_antes_plan": float(r2(ct)), "contribucion_total": float(r2(neto)), "capital_inventario": float(r2(cap)),
+            "contribucion_por_euro_capital": float(r2(neto / cap)) if cap else None, "tacos_base": TACOS_BASE}
 
 
 def efn_vs_paneu(pais, pvp, coste_ud, temporada="alta", cuota_fija_mes=None, **kw):
@@ -121,12 +140,13 @@ def rotacion_capital(unidades_stock, ventas_mes, coste_ud, contrib_ud, lead_time
 
 def escalabilidad(n_productos, uds_mes_producto, pvp, coste_ud, uds_stock_producto=200, pesos=None, tacos=D("0.10"), temporada="alta", nivel="alto"):
     """Clona el perfil económico del producto n veces (SIMULACIÓN: no hay otros productos reales). Plan profesional se comparte (39 €/mes total), no por producto."""
-    pesos = pesos or {"ES": 1, "FR": 1, "DE": 1, "IT": 1}; tot = sum(pesos.values()); contrib = D(0); ventas_netas = D(0)
+    pesos = pesos or {"ES": 1, "FR": 1, "DE": 1, "IT": 1}; _validar(None, pesos, pvp, coste_ud, tacos)
+    if int(n_productos) < 1 or D(str(uds_mes_producto)) <= 0: raise ValueError("n_productos>=1 y uds_mes_producto>0")
+    tot = sum(D(str(v)) for v in pesos.values()); contrib = D(0); ventas_netas = D(0)
     for p in PAISES:
         u = D(str(uds_mes_producto)) * D(str(pesos[p])) / D(str(tot)) * n_productos
-        a = anatomia(p, pvp, coste_ud, "EFN_ES", temporada, nivel, tacos, ventas_mes=max(u, D(1)))
-        # anatomia ya prorratea el plan sobre las ventas de ESE país: se sustituye por el plan compartido de la cuenta
-        c_sin_plan = D(str(a["contribucion_ud"])) + D(str(a["plan_prorrateado"])); contrib += u * c_sin_plan; ventas_netas += u * D(str(a["venta_neta"]))
+        a = anatomia(p, pvp, coste_ud, "EFN_ES", temporada, nivel, tacos, ventas_mes=D(1), incluir_plan=False)  # plan de cuenta único, se resta abajo
+        contrib += u * D(str(a["contribucion_ud"])); ventas_netas += u * D(str(a["venta_neta"]))
     plan = TARIFAS["plan_profesional_mes"]["v"]; contrib -= plan; cap = D(n_productos) * D(uds_stock_producto) * D(str(coste_ud))
     return {"productos": n_productos, "uds_mes_total": float(r2(D(str(uds_mes_producto)) * n_productos)), "ventas_netas_mes": float(r2(ventas_netas)), "contribucion_mes": float(r2(contrib)),
             "contribucion_por_producto_mes": float(r2(contrib / n_productos)), "capital_inventario": float(r2(cap)), "plan_por_producto_mes": float(r2(plan / n_productos)),
