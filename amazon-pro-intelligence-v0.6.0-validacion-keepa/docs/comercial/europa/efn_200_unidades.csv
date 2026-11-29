@@ -1,0 +1,7 @@
+escenario,nivel_tarifa,lote,contribucion_total,capital_inventario,contribucion_por_euro_capital,ES_uds,FR_uds,DE_uds,IT_uds
+ES_solo,bajo,1,2298.0,2510.0,0.92,200.0,0.0,0.0,0.0
+ES_solo,alto,1,2088.0,2510.0,0.83,200.0,0.0,0.0,0.0
+uniforme_25,bajo,1,1497.0,2510.0,0.6,50.0,50.0,50.0,50.0
+uniforme_25,alto,1,1444.0,2510.0,0.58,50.0,50.0,50.0,50.0
+ES_50_resto_50,bajo,1,1734.2,2510.0,0.69,100.0,40.0,40.0,20.0
+ES_50_resto_50,alto,1,1628.2,2510.0,0.65,100.0,40.0,40.0,20.0

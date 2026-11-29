@@ -1,0 +1,42 @@
+{
+ "tarifas_estado": {
+  "comision_belleza": {
+   "estado": "VERIFICADO (ES) · POR CONFIRMAR en FR/DE/IT",
+   "fuente": "https://sell.amazon.es/precios (leído 29/11/2026)"
+  },
+  "plan_profesional_mes": {
+   "estado": "VERIFICADO",
+   "fuente": "https://sell.amazon.es/precios (leído 29/11/2026)",
+   "nota": "€/mes sin IVA, independiente de unidades"
+  },
+  "almacenamiento_m3_mes": {
+   "estado": "VERIFICADO (ES, tamaño estándar, Belleza)",
+   "fuente": "https://sell.amazon.es/precios (leído 29/11/2026)",
+   "nota": "baja = ene–sep; alta = oct–dic"
+  },
+  "recargo_combustible": {
+   "estado": "VERIFICADO",
+   "fuente": "Amazon FBA Rate Card ES (261014, en vigor 1/7/2026) — m.media-amazon.com/images/G/02/sell/images/261014-FBA-Rate-Card-ES.pdf",
+   "nota": "1,5 % desde 17/4/2026; 2 % desde 2/11/2026 sobre tarifas de gestión logística"
+  },
+  "fba_local_400g": {
+   "estado": "DE VERIFICADO (rate card, Solo DE) · ES/FR/IT POR CONFIRMAR (rango entre extracción del PDF y fuente secundaria soelstocks.com)",
+   "fuente": "Amazon FBA Rate Card ES (261014, en vigor 1/7/2026) — m.media-amazon.com/images/G/02/sell/images/261014-FBA-Rate-Card-ES.pdf"
+  },
+  "efn_400g": {
+   "estado": "VERIFICADO en rate card (mapeo de columnas POR CONFIRMAR)",
+   "fuente": "Amazon FBA Rate Card ES (261014, en vigor 1/7/2026) — m.media-amazon.com/images/G/02/sell/images/261014-FBA-Rate-Card-ES.pdf",
+   "nota": "temporada baja 15/1–14/10; alta 15/10–14/1"
+  },
+  "umbral_fba_precio_bajo": {
+   "estado": "VERIFICADO (todas las categorías, PVP con IVA)",
+   "fuente": "https://sell.amazon.es/logistica-de-amazon/europa",
+   "nota": "bajo o igual a esto aplica FBA de bajo precio (tabla NO leída): el motor lo marca fuera de alcance"
+  },
+  "pan_eu": {
+   "estado": "VERIFICADO",
+   "fuente": "https://sell.amazon.es/logistica-de-amazon/europa",
+   "nota": "requiere NIF-IVA en cada país con stock (sin él: reserva de stock/COS)"
+  }
+ }
+}
