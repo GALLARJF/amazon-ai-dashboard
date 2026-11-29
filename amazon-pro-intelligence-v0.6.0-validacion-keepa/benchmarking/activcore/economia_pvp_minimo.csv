@@ -1,0 +1,161 @@
+pais,lote,tacos,objetivo_contribucion_ud,pvp_minimo_con_iva,alcance
+ES,1,0.0,0,27.2,completa
+ES,1,0.0,10,42.0,completa
+ES,1,0.0,15,49.4,completa
+ES,1,0.0,18,53.8,completa
+ES,1,0.0,20,56.7,completa
+ES,1,0.1,0,30.9,completa
+ES,1,0.1,10,47.8,completa
+ES,1,0.1,15,56.2,completa
+ES,1,0.1,18,61.3,completa
+ES,1,0.1,20,64.6,completa
+ES,1,0.15,0,33.3,completa
+ES,1,0.15,10,51.4,completa
+ES,1,0.15,15,60.4,completa
+ES,1,0.15,18,65.8,completa
+ES,1,0.15,20,69.4,completa
+ES,1,0.25,0,39.1,completa
+ES,1,0.25,10,60.4,completa
+ES,1,0.25,15,71.0,completa
+ES,1,0.25,18,77.4,completa
+ES,1,0.25,20,81.7,completa
+ES,2,0.0,0,21.9,completa
+ES,2,0.0,10,36.7,completa
+ES,2,0.0,15,44.1,completa
+ES,2,0.0,18,48.5,completa
+ES,2,0.0,20,51.5,completa
+ES,2,0.1,0,25.0,completa
+ES,2,0.1,10,41.8,completa
+ES,2,0.1,15,50.2,completa
+ES,2,0.1,18,55.3,completa
+ES,2,0.1,20,58.6,completa
+ES,2,0.15,0,26.8,completa
+ES,2,0.15,10,44.9,completa
+ES,2,0.15,15,54.0,completa
+ES,2,0.15,18,59.4,completa
+ES,2,0.15,20,63.0,completa
+ES,2,0.25,0,31.5,completa
+ES,2,0.25,10,52.8,completa
+ES,2,0.25,15,63.4,completa
+ES,2,0.25,18,69.8,completa
+ES,2,0.25,20,74.1,completa
+FR,1,0.0,0,20.4,techo antes de logística local
+FR,1,0.0,10,35.1,techo antes de logística local
+FR,1,0.0,15,42.4,techo antes de logística local
+FR,1,0.0,18,46.8,techo antes de logística local
+FR,1,0.0,20,49.7,techo antes de logística local
+FR,1,0.1,0,23.3,techo antes de logística local
+FR,1,0.1,10,40.0,techo antes de logística local
+FR,1,0.1,15,48.3,techo antes de logística local
+FR,1,0.1,18,53.3,techo antes de logística local
+FR,1,0.1,20,56.6,techo antes de logística local
+FR,1,0.15,0,25.0,techo antes de logística local
+FR,1,0.15,10,42.9,techo antes de logística local
+FR,1,0.15,15,51.9,techo antes de logística local
+FR,1,0.15,18,57.2,techo antes de logística local
+FR,1,0.15,20,60.8,techo antes de logística local
+FR,1,0.25,0,29.4,techo antes de logística local
+FR,1,0.25,10,50.4,techo antes de logística local
+FR,1,0.25,15,61.0,techo antes de logística local
+FR,1,0.25,18,67.3,techo antes de logística local
+FR,1,0.25,20,71.5,techo antes de logística local
+FR,2,0.0,0,20.0,techo antes de logística local
+FR,2,0.0,10,29.9,techo antes de logística local
+FR,2,0.0,15,37.2,techo antes de logística local
+FR,2,0.0,18,41.6,techo antes de logística local
+FR,2,0.0,20,44.5,techo antes de logística local
+FR,2,0.1,0,20.0,techo antes de logística local
+FR,2,0.1,10,34.0,techo antes de logística local
+FR,2,0.1,15,42.4,techo antes de logística local
+FR,2,0.1,18,47.3,techo antes de logística local
+FR,2,0.1,20,50.7,techo antes de logística local
+FR,2,0.15,0,20.0,techo antes de logística local
+FR,2,0.15,10,36.5,techo antes de logística local
+FR,2,0.15,15,45.5,techo antes de logística local
+FR,2,0.15,18,50.9,techo antes de logística local
+FR,2,0.15,20,54.5,techo antes de logística local
+FR,2,0.25,0,21.9,techo antes de logística local
+FR,2,0.25,10,43.0,techo antes de logística local
+FR,2,0.25,15,53.5,techo antes de logística local
+FR,2,0.25,18,59.8,techo antes de logística local
+FR,2,0.25,20,64.0,techo antes de logística local
+DE,1,0.0,0,20.2,techo antes de logística local
+DE,1,0.0,10,34.7,techo antes de logística local
+DE,1,0.0,15,42.0,techo antes de logística local
+DE,1,0.0,18,46.3,techo antes de logística local
+DE,1,0.0,20,49.2,techo antes de logística local
+DE,1,0.1,0,23.0,techo antes de logística local
+DE,1,0.1,10,39.5,techo antes de logística local
+DE,1,0.1,15,47.8,techo antes de logística local
+DE,1,0.1,18,52.7,techo antes de logística local
+DE,1,0.1,20,56.0,techo antes de logística local
+DE,1,0.15,0,24.7,techo antes de logística local
+DE,1,0.15,10,42.5,techo antes de logística local
+DE,1,0.15,15,51.3,techo antes de logística local
+DE,1,0.15,18,56.6,techo antes de logística local
+DE,1,0.15,20,60.2,techo antes de logística local
+DE,1,0.25,0,29.1,techo antes de logística local
+DE,1,0.25,10,49.9,techo antes de logística local
+DE,1,0.25,15,60.3,techo antes de logística local
+DE,1,0.25,18,66.6,techo antes de logística local
+DE,1,0.25,20,70.7,techo antes de logística local
+DE,2,0.0,0,20.0,techo antes de logística local
+DE,2,0.0,10,29.6,techo antes de logística local
+DE,2,0.0,15,36.8,techo antes de logística local
+DE,2,0.0,18,41.2,techo antes de logística local
+DE,2,0.0,20,44.1,techo antes de logística local
+DE,2,0.1,0,20.0,techo antes de logística local
+DE,2,0.1,10,33.6,techo antes de logística local
+DE,2,0.1,15,41.9,techo antes de logística local
+DE,2,0.1,18,46.8,techo antes de logística local
+DE,2,0.1,20,50.2,techo antes de logística local
+DE,2,0.15,0,20.0,techo antes de logística local
+DE,2,0.15,10,36.2,techo antes de logística local
+DE,2,0.15,15,45.0,techo antes de logística local
+DE,2,0.15,18,50.3,techo antes de logística local
+DE,2,0.15,20,53.9,techo antes de logística local
+DE,2,0.25,0,21.7,techo antes de logística local
+DE,2,0.25,10,42.5,techo antes de logística local
+DE,2,0.25,15,52.9,techo antes de logística local
+DE,2,0.25,18,59.2,techo antes de logística local
+DE,2,0.25,20,63.3,techo antes de logística local
+IT,1,0.0,0,20.9,techo antes de logística local
+IT,1,0.0,10,35.8,techo antes de logística local
+IT,1,0.0,15,43.3,techo antes de logística local
+IT,1,0.0,18,47.7,techo antes de logística local
+IT,1,0.0,20,50.7,techo antes de logística local
+IT,1,0.1,0,23.8,techo antes de logística local
+IT,1,0.1,10,40.8,techo antes de logística local
+IT,1,0.1,15,49.3,techo antes de logística local
+IT,1,0.1,18,54.4,techo antes de logística local
+IT,1,0.1,20,57.8,techo antes de logística local
+IT,1,0.15,0,25.6,techo antes de logística local
+IT,1,0.15,10,43.8,techo antes de logística local
+IT,1,0.15,15,53.0,techo antes de logística local
+IT,1,0.15,18,58.5,techo antes de logística local
+IT,1,0.15,20,62.1,techo antes de logística local
+IT,1,0.25,0,30.0,techo antes de logística local
+IT,1,0.25,10,51.6,techo antes de logística local
+IT,1,0.25,15,62.3,techo antes de logística local
+IT,1,0.25,18,68.8,techo antes de logística local
+IT,1,0.25,20,73.1,techo antes de logística local
+IT,2,0.0,0,20.0,techo antes de logística local
+IT,2,0.0,10,30.5,techo antes de logística local
+IT,2,0.0,15,37.9,techo antes de logística local
+IT,2,0.0,18,42.4,techo antes de logística local
+IT,2,0.0,20,45.4,techo antes de logística local
+IT,2,0.1,0,20.0,techo antes de logística local
+IT,2,0.1,10,34.7,techo antes de logística local
+IT,2,0.1,15,43.2,techo antes de logística local
+IT,2,0.1,18,48.3,techo antes de logística local
+IT,2,0.1,20,51.7,techo antes de logística local
+IT,2,0.15,0,20.0,techo antes de logística local
+IT,2,0.15,10,37.3,techo antes de logística local
+IT,2,0.15,15,46.5,techo antes de logística local
+IT,2,0.15,18,52.0,techo antes de logística local
+IT,2,0.15,20,55.6,techo antes de logística local
+IT,2,0.25,0,22.4,techo antes de logística local
+IT,2,0.25,10,43.9,techo antes de logística local
+IT,2,0.25,15,54.7,techo antes de logística local
+IT,2,0.25,18,61.1,techo antes de logística local
+IT,2,0.25,20,65.4,techo antes de logística local
