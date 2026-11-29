@@ -1,6 +1,6 @@
-# ACTIVCORE — Benchmarking internacional V2.0 · Entrega 1 (29/11/2026)
+# ACTIVCORE — Benchmarking internacional V2.0 · Entrega 2 (29/11/2026, con Keepa web)
 
-**Estado: PARCIAL.** Cubre la identificación y clasificación de competidores funcionalmente equivalentes en ES/FR/DE/IT y la simulación económica por país. NO cubre aún ventas, BSR, histórico de precios, reseñas, SEO ni previsión: requieren Amazon/Keepa/Helium 10/Jungle Scout, que no están autorizados en esta entrega (0 llamadas, 0 gasto, 0 tokens).
+**Estado: PARCIAL.** Cubre identificación/clasificación de competidores, simulación económica por país y, desde la entrega 2, **ASIN y precios reales de Amazon** leídos en la interfaz web de Keepa con la sesión Pro de José (solo lectura, foto del 29/11/2026, 0 llamadas API, sin tokens extra ni gasto). Siguen sin capturarse BSR, histórico 30/90/180/365 d, reseñas, SEO y previsión.
 
 ## 1. Metodología (reutilizable)
 1. **Candidatos**: búsqueda web por mercado, en el idioma local (no traducción literal), sobre fichas de fabricante y distribuidores. Se exige tópico + sin aclarado + cuero cabelludo.
@@ -18,10 +18,18 @@
 | Alemania | 5 | Hairlust, John Frieda PROfiller+ | Kräutermax, Alpecin tónico, The Inkey List |
 | Italia | 5 | Kérastase Genesis, Aroma-Zone, Caudalie | Annurkap, The Inkey List |
 
-Limitaciones: **objetivo de 20–40 candidatos por mercado NO alcanzado** (5–7 con evidencia suficiente hoy); precios solo de otros distribuidores (**no son precios Amazon**); ASIN, BSR, ventas, reseñas y vendedores NO DISPONIBLES. Sólo 4 filas tienen precio y se muestran con su fuente.
+Limitaciones: **objetivo de 20–40 candidatos por mercado NO alcanzado** (5–7 con evidencia suficiente hoy). Los precios de la columna `precio_eur` son de otros distribuidores (**no Amazon**); los precios y ASIN de Amazon están en la sección 2 bis. BSR, ventas, reseñas y vendedores NO DISPONIBLES.
 Referencias históricas de la infografía **sin verificar hoy**: Redken Aminexil Advanced, The Ordinary Multi-Peptide, Bio-Pilixin, Nioxin Night Density Rescue (Nioxin sí comercializa hoy un «Anti-Hair Loss Serum» con cafeína y niacinamida: equivalencia por confirmar). Sustitutivos (nivel C) en `competidores.json › meta`.
 
 Lectura preliminar (hipótesis, no concluyente): el segmento premium con pipeta/spray, diario y sin aclarado está ocupado por marcas de salón/farmacia con aminexil, cafeína y péptidos; en cuatro de los mercados aparece además un competidor de bajo precio (The Inkey List, ≈ 10–16 € por 150 ml) con cafeína + Redensyl. ACTIVCORE a 49,90 €/100 ml quedaría en la franja alta; la diferenciación defendible hoy es formulación anhidra CaffeineDES™ + luteolina, **sin evidencia clínica del producto terminado** (no asumir ventaja de penetración).
+
+## 2 bis. Evidencia Keepa (31 fichas, `keepa_busqueda_20261129.json`)
+Lectura de la búsqueda de Keepa en Amazon.es/.fr/.de/.it. Estado REAL VERIFICADO (pantalla de Keepa, foto puntual). «Comprados el mes pasado» es la insignia de Amazon (suelo redondeado): **no son ventas reales ni estimación**.
+- **Precio por 100 ml en Amazon.es**: Kérastase Genesis 90 ml 38,95 € (**43,28 €/100 ml**, 6.000+ compras/mes; en DE 35,98 € con 10.000+); Vichy Aminexil 90 ml 35,99 € (900+); Klorane quinina 100 ml 43,32 € (sin Buy Box); Caudalie 50 ml 34,66 € (69,32 €/100 ml); Eucerin quinina 50,57 €; Hair Biolabs 27,89 €. En la franja baja: Elvive Growth Booster 6,02 € (5.000+), Pantene Grow 9,99 € (2.000+), Elvive Aminexil-R 12,50 €.
+- **ACTIVCORE a 49,90 €/100 ml queda por encima de Kérastase Genesis (+15 %/100 ml) y de la mayoría de los sérums anticaída observados en Amazon**; solo Caudalie 50 ml y Eucerin se acercan o superan por 100 ml. Lectura: el precio de lanzamiento de 49,90 € exige una justificación de valor muy clara, o una entrada más baja (la rejilla económica muestra qué ocurre a 34,90–44,90 €).
+- **Francia**: Uriage AP-Hair 100 ml 21,37 €; Nioxin Density Defend 42,41 € y Age Defense 43,33 €; Kérastase 41,71–46,85 €; Caudalie 34,50 €. **Alemania**: John Frieda PROfiller+ 50 ml 12,95 €; Wella SP Balance Scalp Energy 100 ml (cafeína) 19,99 €; Panthrix (Redensyl) 27,95 € (400+); Alpecin 2×200 ml 21,49 € (200+). **Italia**: Kérastase Genesis 30 ml 19,67 € (2.000+); Uriage 23,18 € (200+); Plantur 21 125 ml 25,27 €.
+- **No encontrados hoy en la búsqueda de Keepa** (no implica que no existan): Lazartigue, Christophe Robin, Clarins, Pitta, Hairlust, Aroma-Zone, Annurkap, Miye, Biopousse. The INKEY List ES (B09K8D3JHK) aparece sin precio ni oferta.
+- Pendiente de captura con ficha de producto: BSR y su histórico, precio a 30/90/180/365 d, reseñas, vendedores y FBA/FBM. Las cifras de ventas reales no existen en Keepa; solo se podrán estimar (marcadas ESTIMACIÓN).
 
 ## 3. Economía (venta 300 uds/90 días, canal FBA, lote 1 = 12,55 €/ud; lote 2 = 8,99 €/ud pendiente)
 - **España (cálculo completo con FBA nacional)**: a 49,90 € la venta neta es 41,24 €; contribución antes de Ads 15,40 € (lote 1) y 18,96 € (lote 2). Con TACoS 10 % queda 11,28 € / 14,84 €; con 20 %, 7,15 € / 10,71 €.
@@ -33,4 +41,4 @@ Lectura preliminar (hipótesis, no concluyente): el segmento premium con pipeta/
 Archivos: `competidores.csv/json`, `economia.json`, `economia_rejilla.csv` (288 celdas: 4 países × 2 lotes × 6 precios × 6 TACoS), `economia_pvp_minimo.csv`.
 
 ## 4. Próximas acciones (sin gasto hasta autorización)
-P0: autorizar consulta de Keepa/otras herramientas de pago o aportar exportaciones (ASIN, BSR, histórico de precios) para los 24 candidatos; confirmar tarifas Amazon (comisión Belleza, FBA 1,5 %, EFN) y IVA con asesor. P1: ampliar candidatos a 20–40 por mercado con Amazon de cada país; reseñas y SEO local. P2: previsión de ventas y atractivo por país con datos reales. Las propuestas no implican autorización para publicar, invertir en publicidad ni enviar inventario.
+P0: capturar en Keepa BSR e histórico de precios (30/90/180/365 d) de los ASIN identificados y buscar los no encontrados con otros términos; confirmar tarifas Amazon (comisión Belleza, FBA 1,5 %, EFN) y IVA con asesor. P1: ampliar candidatos a 20–40 por mercado con Amazon de cada país; reseñas y SEO local. P2: previsión de ventas y atractivo por país con datos reales. Las propuestas no implican autorización para publicar, invertir en publicidad ni enviar inventario.

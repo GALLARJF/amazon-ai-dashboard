@@ -45,14 +45,23 @@ HIST = [("Redken","Aminexil Advanced"),("The Ordinary","Multi-Peptide Serum for 
 def score(r): return round(sum(v * w for v, (_, w) in zip(r, PESOS)), 1)
 def nivel(s, ok): return "C (no cumple requisitos de formato)" if not ok else ("A (equivalencia alta)" if s >= 80 else "B (indirecto/moderado)" if s >= 65 else "B/C (<65)")
 
+def _keepa():
+    f = os.path.join(HERE, "keepa_busqueda_20261129.json")
+    d = json.load(open(f, encoding="utf-8"))["filas"] if os.path.isfile(f) else []
+    m = {}
+    for r in d:
+        if r["id_competidor"]: m.setdefault(r["id_competidor"], []).append(r)
+    return d, m
+
 def competidores():
+    _, KM = _keepa()
     out = []
     for p, i, m, pr, ml, pv, pf, url, act, rt, ok, nota in FILAS:
         s = score(rt)
         out.append({"id": i, "pais": p, "marca": m, "producto": pr, "nivel": nivel(s, ok), "indice_equivalencia": s, "puntuaciones": dict(zip([k for k, _ in PESOS], rt)),
                     "puntuaciones_estado": "HIPÓTESIS (juicio del analista sobre ficha pública)", "formato_ml": ml, "precio_eur": pv, "precio_fuente": pf or None, "precio_por_100ml": round(pv / ml * 100, 2) if pv and ml else None,
-                    "precio_estado": "REAL VERIFICADO en la fuente citada (NO es precio Amazon)" if pv else "NO DISPONIBLE", "activos": act, "asin": "NO DISPONIBLE", "listing_amazon": "POR VERIFICAR (sin acceso a Amazon/Keepa autorizado)",
-                    "url_fuente": url, "fecha_consulta": FECHA, "periodo": "foto puntual", "metodo": "búsqueda web + ficha pública", "confianza": "media-baja (ficha de terceros, no Amazon)", "bsr": "NO DISPONIBLE", "ventas_estimadas": "NO DISPONIBLE", "nota": nota})
+                    "precio_estado": "REAL VERIFICADO en la fuente citada (NO es precio Amazon)" if pv else "NO DISPONIBLE", "activos": act, "asin": ", ".join(k["asin"] for k in KM.get(i, [])) or "NO DISPONIBLE", "listing_amazon": ("PRESENTE en Amazon (Keepa búsqueda 2026-11-29)" if KM.get(i) else "NO ENCONTRADO en la búsqueda de Keepa de hoy (no implica que no exista)"), "keepa": KM.get(i, []),
+                    "url_fuente": url, "fecha_consulta": FECHA, "periodo": "foto puntual", "metodo": "búsqueda web + ficha pública", "confianza": "alta para ASIN/precio Amazon (Keepa); media-baja para puntuaciones", "bsr": "NO DISPONIBLE", "ventas_estimadas": "NO DISPONIBLE", "nota": nota})
     return out
 
 PVPS = (34.90, 39.90, 44.90, 49.90, 54.90, 59.90); TACOS = (0.0, .05, .10, .15, .20, .25); IVA = {"ES": .21, "FR": .20, "DE": .19, "IT": .22}
