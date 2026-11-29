@@ -42,3 +42,15 @@ Archivos: `competidores.csv/json`, `economia.json`, `economia_rejilla.csv` (288 
 
 ## 4. Próximas acciones (sin gasto hasta autorización)
 P0: capturar en Keepa BSR e histórico de precios (30/90/180/365 d) de los ASIN identificados y buscar los no encontrados con otros términos; confirmar tarifas Amazon (comisión Belleza, FBA 1,5 %, EFN) y IVA con asesor. P1: ampliar candidatos a 20–40 por mercado con Amazon de cada país; reseñas y SEO local. P2: previsión de ventas y atractivo por país con datos reales. Las propuestas no implican autorización para publicar, invertir en publicidad ni enviar inventario.
+
+## 2 ter. Respuesta a la auditoría ChatGPT (PR #9, comentario 7252762460) — estado 29/11/2026
+
+**Alcance:** fase EXPLORATORIA. Nada de esto valida un premium de precio. 49,90 € sigue siendo HIPÓTESIS.
+
+- **Referencias históricas buscadas activamente (Keepa web, solo lectura, ES/FR/DE/IT):** Nioxin Night Density Rescue, Redken/L'Oréal Pro Aminexil Advanced, The Ordinary Multi-Peptide Hair Density, Bio-Pilixin. Las cuatro existen en Amazon en los mercados buscados (`keepa_historicos_20261129.json`, 30 fichas). Registro de búsquedas, incluidas las que no devolvieron resultado (Night Density Rescue en ES; en FR la ausencia inicial fue por consulta combinada y se repitió por separado): `busquedas_registro.json`.
+- **Clasificación ficha a ficha (61 fichas únicas país+ASIN):** `clasificacion_fichas.csv/json` con nivel provisional, segmento (premium/dermo/profesional/nicho/masivo/sustitutivo), justificación y si vale como argumento de precio premium.
+  - Masivos (Elvive, Pantene, John Frieda, ManCave, Alpecin, Plantur) → nivel B; **no válidos** para argumentar bajada de PVP.
+  - Sustituto: Kérastase Nutritive 8H → nivel C.
+  - El resto queda "A?" = candidato a directo, **pendiente de INCI/claims verificados**; no se confirma A sin ellos.
+- **Datos que siguen NO DISPONIBLES (no inventados):** BSR por categoría, históricos 30/90/180/365 d, reseñas, vendedores/Buy Box ganador, INCI, dosis oficial. La insignia "comprados el mes pasado" es un suelo redondeado, no ventas.
+- **Pendiente:** ampliar a 10–15 directos por país si la evidencia lo permite, SEO local, análisis de reseñas, ranking de mercados y previsiones justificadas.

@@ -1,0 +1,114 @@
+[
+ {
+  "pais": "ES",
+  "consulta": "Nioxin Night Density Rescue",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "Night Density Rescue NO aparece en ES; sí otros sérums Nioxin (Density Defend, Hair Fall Defense, Hair Booster)"
+ },
+ {
+  "pais": "ES",
+  "consulta": "Redken Aminexil Advanced",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "Redken Aminexil 60 ml (ampollas) y gama L'Oréal Professionnel Aminexil Advanced"
+ },
+ {
+  "pais": "ES",
+  "consulta": "The Ordinary Multi-Peptide Serum Hair Density",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "ES",
+  "consulta": "Bio-Pilixin serum",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "FR",
+  "consulta": "Nioxin Night Density Rescue + Redken Aminexil (consulta combinada)",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "Night Density Rescue encontrado; Redken NO apareció (consulta combinada: reintentar por separado, no asumir ausencia)"
+ },
+ {
+  "pais": "FR",
+  "consulta": "The Ordinary Multi-Peptide + Bio-Pilixin (consulta combinada)",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "The Ordinary hair density encontrado; Bio-Pilixin NO apareció (consulta combinada: reintentar por separado)"
+ },
+ {
+  "pais": "DE",
+  "consulta": "Nioxin Night Density Rescue",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "DE",
+  "consulta": "Redken Aminexil Advanced",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "DE",
+  "consulta": "The Ordinary Multi-Peptide Serum Hair Density",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "DE",
+  "consulta": "Bio-Pilixin Serum",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "IT",
+  "consulta": "Nioxin Night Density Rescue",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "IT",
+  "consulta": "Redken Aminexil Advanced",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "IT",
+  "consulta": "The Ordinary Multi-Peptide Serum Hair Density",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "IT",
+  "consulta": "Bio-Pilixin Serum",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado (ver keepa_historicos_20261129.json)"
+ },
+ {
+  "pais": "FR",
+  "consulta": "Bio-Pilixin",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado: sérums hombre/mujer 100 ml (44–49 €) además de shampoo, Hairline Booster y rutinas"
+ },
+ {
+  "pais": "FR",
+  "consulta": "Redken Aminexil",
+  "fecha": "2026-11-29",
+  "herramienta": "Keepa web (búsqueda)",
+  "resultado": "encontrado: Redken Acidic Grow Full System (Aminexil 1,5 %) y L'Oréal Pro Aminexil Advanced; la anterior ausencia fue por consulta combinada"
+ }
+]
