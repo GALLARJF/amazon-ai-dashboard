@@ -4,6 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 R = []
 def check(n, c): R.append(bool(c)); print(("OK   " if c else "FAIL ") + n)
 import coordinador as C, informe_v070 as IV
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import _estado_prueba; _estado_prueba.usar(C)  # estado sintético reproducible (no AUTONOMIA/)
 html = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read(); srv = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
 check("index.html: título y cabecera dicen V1.0.0-candidata (sucesora de V0.7.0) y ninguna V0.6.0", html.count("V1.0.0-candidata") >= 2 and "V0.6.0" not in html)
 check("server.py: el arranque anuncia V1.0.0-candidata", "Amazon Pro Intelligence V1.0.0-candidata" in srv and "Amazon Pro Intelligence V0.6.0" not in srv)
