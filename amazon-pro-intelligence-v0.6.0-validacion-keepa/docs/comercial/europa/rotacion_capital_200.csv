@@ -1,0 +1,5 @@
+ventas_mes,stock,cobertura_dias,punto_reposicion_uds,capital_inmovilizado,rotacion_anual,retorno_anual_sobre_capital,dias_cobro,estado
+30,200,200.0,44.0,2510.0,1.83,1.47,14.0,"HIPÓTESIS (lead time, seguridad y cobro supuestos)"
+60,200,100.0,88.0,2510.0,3.65,2.94,14.0,"HIPÓTESIS (lead time, seguridad y cobro supuestos)"
+100,200,60.0,146.67,2510.0,6.08,4.9,14.0,"HIPÓTESIS (lead time, seguridad y cobro supuestos)"
+200,200,30.0,293.33,2510.0,12.17,9.79,14.0,"HIPÓTESIS (lead time, seguridad y cobro supuestos)"

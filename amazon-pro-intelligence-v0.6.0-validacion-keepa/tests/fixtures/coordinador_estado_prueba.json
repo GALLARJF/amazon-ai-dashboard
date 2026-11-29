@@ -1,0 +1,759 @@
+{
+ "_aviso": "FIXTURE SINTÉTICO reproducible para pruebas. No contiene estado operativo real: los títulos, notas, conexiones y ejecuciones son inventados a propósito.",
+ "version": 1,
+ "creado": "2026-01-01T00:00:00Z",
+ "objetivos": [
+  {
+   "id": "OBJ-T01",
+   "clave": "V7-01",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V7-01 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T02",
+   "clave": "V7-02",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V7-02 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T03",
+   "clave": "V7-03",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V7-03 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T04",
+   "clave": "V7-04",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V7-04 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T05",
+   "clave": "V7-05",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V7-05 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T06",
+   "clave": "V7-06",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V7-06 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T07",
+   "clave": "V7-07",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V7-07 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T08",
+   "clave": "V1-01",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-01 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T09",
+   "clave": "V1-02",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-02 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T10",
+   "clave": "V1-03",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-03 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T11",
+   "clave": "V1-04",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-04 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T12",
+   "clave": "V1-05",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-05 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T13",
+   "clave": "V1-06",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-06 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T14",
+   "clave": "V1-07",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-07 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T15",
+   "clave": "V1-08",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-08 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T16",
+   "clave": "V1-09",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-09 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T17",
+   "clave": "V1-10",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-10 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T18",
+   "clave": "V1-11",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-11 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T19",
+   "clave": "V1-12",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-12 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T20",
+   "clave": "V1-13",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-13 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  },
+  {
+   "id": "OBJ-T21",
+   "clave": "V1-14",
+   "tipo": "dev",
+   "titulo": "Objetivo de prueba V1-14 (dato sintético)",
+   "estado": "HECHO",
+   "prioridad": 10,
+   "handler": null,
+   "spec": "sintético",
+   "aceptacion": "sintético",
+   "depende": [],
+   "intentos": 1,
+   "historial": [],
+   "creado": "2026-01-01T00:00:00Z",
+   "nota": "sintético",
+   "actualizado": "2026-01-01T00:00:00Z"
+  }
+ ],
+ "incidencias": [],
+ "ejecuciones": [],
+ "conexiones": [
+  {
+   "nombre": "Conexión de prueba (simulada)",
+   "estado": "SIMULADO",
+   "real": false,
+   "evidencia": "fixture",
+   "t": "2026-01-01T00:00:00Z"
+  }
+ ],
+ "limitaciones": [
+  "Fixture sintético: no refleja el estado operativo real"
+ ],
+ "siguientes_acciones": [],
+ "pruebas": {
+  "ts": "2026-01-01T00:00:00Z",
+  "resultados": [
+   {
+    "suite": "suite-prueba-01",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-02",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-03",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-04",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-05",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-06",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-07",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-08",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-09",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-10",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-11",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-12",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-13",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-14",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-15",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-16",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-17",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-18",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-19",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-20",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-21",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-22",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-23",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-24",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-25",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-26",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-27",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-28",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-29",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-30",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-31",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-32",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-33",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-34",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-35",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-36",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-37",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-38",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-39",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-40",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-41",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-42",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-43",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   },
+   {
+    "suite": "suite-prueba-44",
+    "clase": "MOCK",
+    "estado": "PASA",
+    "intentos": 1,
+    "resultado": "1/1 OK",
+    "segundos": 0.1
+   }
+  ],
+  "pasan": 44,
+  "intermitentes": 0,
+  "fallan": 0,
+  "total": 44
+ },
+ "ciclos": [],
+ "fallos_consecutivos": 0,
+ "actualizado": "2026-01-01T00:00:00Z",
+ "auditoria": {
+  "t": "2026-01-01T00:00:00Z",
+  "ok": true,
+  "detalle": {
+   "suites": {
+    "pasan": 44,
+    "intermitentes": 0,
+    "fallan": 0,
+    "total": 44
+   },
+   "escaneo_secretos": 0,
+   "registro_integro": true,
+   "archivos_v060_borrados": [],
+   "pruebas_v07_sin_registrar": []
+  }
+ }
+}

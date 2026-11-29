@@ -1,0 +1,7 @@
+escenario,nivel_tarifa,lote,plan_cuenta_mes,contribucion_antes_plan,contribucion_total,capital_inventario,contribucion_por_euro_capital,tacos_base,ES_uds,FR_uds,DE_uds,IT_uds
+ES_solo,bajo,1,39.0,2338.0,2299.0,2510.0,0.92,ventas netas sin IVA,200.0,0.0,0.0,0.0
+ES_solo,alto,1,39.0,2126.0,2087.0,2510.0,0.83,ventas netas sin IVA,200.0,0.0,0.0,0.0
+uniforme_25,bajo,1,39.0,1653.0,1614.0,2510.0,0.64,ventas netas sin IVA,50.0,50.0,50.0,50.0
+uniforme_25,alto,1,39.0,1600.0,1561.0,2510.0,0.62,ventas netas sin IVA,50.0,50.0,50.0,50.0
+ES_50_resto_50,bajo,1,39.0,1889.8,1850.8,2510.0,0.74,ventas netas sin IVA,100.0,40.0,40.0,20.0
+ES_50_resto_50,alto,1,39.0,1783.8,1744.8,2510.0,0.7,ventas netas sin IVA,100.0,40.0,40.0,20.0

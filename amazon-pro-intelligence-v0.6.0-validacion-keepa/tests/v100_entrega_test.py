@@ -4,6 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 R = []
 def check(n, c): R.append(bool(c)); print(("OK   " if c else "FAIL ") + n)
 import coordinador as C, informe_v100 as IV, matriz_v100 as M, ficha_v100 as F
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import _estado_prueba; _estado_prueba.usar(C)  # estado sintético reproducible (no AUTONOMIA/)
 html = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read(); srv = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
 check("versión coherente V1.0.0-candidata en interfaz y servidor", html.count("V1.0.0-candidata") >= 2 and "Amazon Pro Intelligence V1.0.0-candidata" in srv)
 t = open(IV.generar(os.path.join(ROOT, "INFORME_V100.md")), encoding="utf-8").read(); e = C.estado()
