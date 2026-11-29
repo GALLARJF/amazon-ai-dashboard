@@ -46,8 +46,8 @@
     return `<svg class="sp7" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Serie demo de 12 periodos"><title>Serie DEMO (12 periodos): ejemplo ficticio</title>${g}</svg>`;
   }
   // [métrica, clase, título, tipo de gráfico, color, icono, variación DEMO]
-  const KP = [['bruto', 'cy', 'Facturación<br>bruta', 'area', '#18e6ff', '€', '+12,4 %'], ['neto', 'cy', 'Ventas netas<br>sin IVA', 'bars', '#18e6ff', 'Σ', '+11,8 %'], ['uds', 'bl', 'Unidades<br>vendidas', 'steparea', '#3b82f6', '▣', '+10,0 %'],
-    ['ads', 'vi', 'Inversión<br>publicitaria', 'bars', '#b968ff', '◉', '+8,6 %'], ['contrib', 'gr', 'Contribución<br>total', 'barsline', '#37e08a', '↗', '+14,7 %'], ['pct', 'gr', 'Contribución<br>(%)', 'gauge', '#37e08a', '%', '+2,7 pp']];
+  const KP = [['bruto', 'cy', 'Facturación <br>bruta', 'area', '#18e6ff', '€', '+12,4 %'], ['neto', 'cy', 'Ventas netas <br>sin IVA', 'bars', '#18e6ff', 'Σ', '+11,8 %'], ['uds', 'bl', 'Unidades <br>vendidas', 'steparea', '#3b82f6', '▣', '+10,0 %'],
+    ['ads', 'vi', 'Inversión <br>publicitaria', 'bars', '#b968ff', '◉', '+8,6 %'], ['contrib', 'gr', 'Contribución <br>total', 'barsline', '#37e08a', '↗', '+14,7 %'], ['pct', 'gr', 'Contribución <br>(%)', 'gauge', '#37e08a', '%', '+2,7 pp']];
   function kpiHtml(c, isDemo) {
     return KP.map(([m, cls, t, kind, col, ic, dl]) => {
       const raw = m === 'pct' ? (c && c.contribPct) : (c && c[m]), v = raw == null ? 'Sin datos' : m === 'pct' ? pc(raw) : m === 'uds' ? nf(raw, 0) : eur(raw);

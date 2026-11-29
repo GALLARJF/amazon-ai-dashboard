@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 import server as S
 from backend import ai as AI
 R = []
-def check(n, c): R.append(bool(c)); print(("OK   " if c else "FAIL ") + n)
+def check(n, c, e=""): R.append(bool(c)); print(("OK   " if c else "FAIL ") + n + ((" → " + str(e)) if (e and not c) else ""))
 tmp = tempfile.mkdtemp(); srv = S.make_server(0, admin_token="t", db_path=os.path.join(tmp, "s.db"), cfg_fn=lambda: AI.config({}), admin_password="admin-pass-p9Zt4w"); port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 HEAD = """() => [...document.querySelectorAll('h2,h3,h4,summary,legend,.v6sec>h3')].map(e => { const c = e.cloneNode(true); c.querySelectorAll('small,.chip,.tagst,.sub,span.n,button').forEach(x => x.remove()); return c.textContent; })
@@ -35,9 +35,31 @@ with sync_playwright() as p:
             NEW |= set(pg.evaluate(HEAD))
     pg.evaluate("NAV6.setMode && NAV6.setMode('demo')"); pg.wait_for_timeout(800); pg.evaluate("NAV6.go('ventas',2)"); pg.wait_for_timeout(1500); NEW |= set(pg.evaluate(HEAD))
     b.close()
-lost = sorted(OLD - NEW)
+# Mapeo SEMÁNTICO de los 6 KPI antiguos a los 6 KPI del diseño aprobado (decisión de Dirección 29/11: no se restauran los títulos antiguos ni se elimina el test).
+KPI_MAP = {"facturación bruta": "bruto", "ventas netas sin iva": "neto", "unidades vendidas": "uds", "inversión publicitaria": "ads", "contribución total": "contrib", "contribución %": "pct"}
+lost = sorted(t for t in OLD - NEW if t not in KPI_MAP)
 print(f"componentes (títulos) en la navegación antigua: {len(OLD)} · en la nueva: {len(NEW)} · perdidos: {len(lost)}")
 for x in lost[:60]: print("   perdido:", x)
-check(f"paridad: los {len(OLD)} títulos de componentes de la navegación antigua existen en la nueva (perdidos: {len(lost)})", not lost)
+def num(t):
+    t = t.replace("\xa0", " ").strip()
+    if t == "Sin datos": return None
+    return float(re.sub(r"[^0-9,\-]", "", t.replace(".", "")).replace(",", "."))
+with sync_playwright() as p2:
+    b2 = p2.chromium.launch(); pg = b2.new_context(viewport={"width": 1440, "height": 900}).new_page(); pg.goto(f"http://localhost:{port}/"); pg.wait_for_selector("#lgOpen", state="attached"); login(pg); pg.wait_for_selector(".k7[data-k=bruto] .v7")
+    def kp(): return {k: pg.inner_text(f".k7[data-k={k}] .v7") for k in KPI_MAP.values()}
+    def title(k): return re.sub(r"[()·:—–\\-]", " ", re.sub(r"\s+", " ", pg.inner_text(f".k7[data-k={k}] h4"))).lower().replace("(%)", "%")
+    check("KPI: los 6 indicadores antiguos tienen su tarjeta con título semántico equivalente (legible, con espacios)", all(pg.locator(f".k7[data-k={k}]").count() == 1 for k in KPI_MAP.values()) and all(re.sub(r"\s+", " ", title(k)).replace(" %", "").strip().split()[0] in old for old, k in KPI_MAP.items() for _ in [0]))
+    real = kp(); check("KPI modo real: sin datos de AHT → los seis muestran «Sin datos» (nunca cifras inventadas)", all(v == "Sin datos" for v in real.values()), real)
+    pg.evaluate("(()=>{const e=document.getElementById('dmode'); e.value='demo'; e.dispatchEvent(new Event('change'))})()"); pg.wait_for_timeout(1200)
+    d = kp(); n = {k: num(v) for k, v in d.items()}
+    check("KPI demo: unidades — € en importes, % en la contribución, entero en unidades", all("€" in d[k] for k in ("bruto", "neto", "ads", "contrib")) and "%" in d["pct"] and "€" not in d["uds"] and "%" not in d["uds"] and float(n["uds"]).is_integer(), d)
+    check("KPI demo IVA: facturación bruta = ventas netas × 1,21 (IVA ES 21 %)", n["neto"] and abs(n["bruto"] / n["neto"] - 1.21) < 0.002, n)
+    check("KPI demo: contribución % = contribución total / ventas netas", abs(n["contrib"] / n["neto"] * 100 - n["pct"]) < 0.06, n)
+    pg.select_option("#f7Per", "dia"); pg.wait_for_timeout(300); dd = {k: num(v) for k, v in kp().items()}
+    check("KPI filtros: periodo Día reduce importes y unidades; el % ponderado se mantiene", dd["bruto"] < n["bruto"] and dd["uds"] < n["uds"] and abs(dd["pct"] - n["pct"]) < 0.2, dd)
+    pg.select_option("#f7Per", "mes"); pg.select_option("#f7Line", "phivital"); pg.wait_for_timeout(300); pv = {k: num(v) for k, v in kp().items()}
+    check("KPI filtros: línea PHIVITAL < consolidado AHT", pv["neto"] < n["neto"], pv)
+    b2.close()
+check(f"paridad: los {len(OLD) - len([t for t in OLD - NEW if t in KPI_MAP])} títulos restantes de la navegación antigua existen en la nueva; los 6 KPI se verifican por mapeo semántico (perdidos: {len(lost)}) títulos de componentes de la navegación antigua existen en la nueva (perdidos: {len(lost)})", not lost)
 check("la navegación antigua tiene un volumen razonable de componentes (≥ 56)", len(OLD) >= 56)
 print(f"{sum(R)}/{len(R)} OK"); sys.exit(0 if all(R) else 1)
