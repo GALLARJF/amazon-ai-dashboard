@@ -1,0 +1,17 @@
+OK   versión coherente V1.0.0-candidata en interfaz y servidor
+OK   informe: secciones obligatorias
+OK   informe: declara CANDIDATA, no producción
+OK   informe: Windows NO verificado, conexiones no reales y ausencia de auditoría independiente
+OK   informe: los objetivos V1 con su estado REAL del coordinador
+OK   todos los objetivos previos al de entrega figuran HECHO
+OK   matriz: las cifras del informe coinciden con la matriz
+OK   informe: cifras = último QA registrado y ninguna suite (salvo esta, que se evalúa a sí misma) falla
+OK   informe: lista los bloqueos de la ficha
+OK   informe: sin 'None', trazas ni claves
+OK   el escaneo del proyecto está limpio
+OK   respaldo: ZIP con sha256 y más de 100 ficheros
+OK   ZIP: sin .env, .db, claves ni PARAR
+OK   ZIP: informe, matriz, ficha, manual, instalación, backend V1 y pruebas V1
+OK   ZIP: capturas de la interfaz V1.0 (60+) y evidencias Keepa reales
+OK   ZIP: ningún texto con aspecto de clave real (salvo centinelas de pruebas)
+16/16 OK

@@ -1,0 +1,16 @@
+OK   index.html: título y cabecera dicen V1.0.0-candidata (sucesora de V0.7.0) y ninguna V0.6.0
+OK   server.py: el arranque anuncia V1.0.0-candidata
+OK   informe: secciones obligatorias (incluye, objetivos, pruebas, auditoría, NO verificado, límites)
+OK   informe: declara que Windows y las conexiones externas NO están verificados y 0 €/0 tokens
+OK   informe: lista los 7 objetivos con su estado REAL (coincide con el estado del coordinador)
+OK   informe: V7-01..V7-06 figuran HECHO (nada se da por hecho sin aceptación)
+OK   informe: las cifras de pruebas son las del último QA registrado
+OK   informe: sin 'None' ni trazas ni claves
+OK   el estado no contiene claves y el escaneo del proyecto está limpio
+OK   respaldo: ZIP creado con sha256 y recuento
+OK   ZIP: sin .env, .db, claves ni PARAR
+OK   ZIP: contiene informe, backend v07, pruebas v070, capturas 40+ y evidencias Keepa reales
+OK   ZIP: ningún texto con aspecto de clave real (patrón del coordinador, salvo centinelas de pruebas)
+OK   ZIP: hash registrado en el log coincide con el archivo
+OK   registro del coordinador íntegro
+15/15 OK
