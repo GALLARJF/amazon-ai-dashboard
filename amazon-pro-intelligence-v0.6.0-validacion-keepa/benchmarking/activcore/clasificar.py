@@ -5,13 +5,13 @@ def L(f):
     d = json.load(open(os.path.join(D, f))); return d.get("filas", d)
 # (marca/clave en título) -> (nivel, segmento, justificación)
 R = [
- ("Elvive", "B", "masivo", "Gran distribución (6–12 €): mismo formato leave-on pero posicionamiento, público y coste/ml distintos; sin equivalencia funcional probada. NO válido para argumentar bajada de PVP."),
- ("Pantene", "B", "masivo", "Gran distribución (≈10 €): leave-on anticaída de marca masiva; no comparable en posicionamiento/precio. NO válido para argumentar bajada de PVP."),
- ("John Frieda", "B", "masivo", "Gran distribución (≈13 €): serum capilar de volumen/densidad masivo; indirecto."),
- ("ManCave", "B", "masivo", "Nicho masculino low-cost (cafeína): activo comparable pero público/precio distintos; indirecto."),
- ("Alpecin", "B", "masivo", "Tónico con cafeína (leave-on) de gran consumo, formato 2×200 ml; activo afín, posicionamiento masivo; indirecto."),
- ("Plantur", "B", "masivo", "Booster de gran consumo orientado a cabello largo (no caída); indirecto."),
- ("Nutritive 8H", "C", "sustitutivo", "Sérum nutritivo para puntas/cabello (no cuero cabelludo ni caída): sustituto, no competidor."),
+ ("Elvive", "A? (directo funcional, estrato masivo)", "masivo", "Verificado en web del fabricante: sérum leave-on de cuero cabelludo, dosis 6 ml/día, Aminexil+niacinamida; INCI comparte propilenglicol y ácido láctico. Funcionalmente directo; se analiza como ESTRATO MASIVO aparte (no se excluye por precio). No se usa para rebajar PVP sin comparar eficacia/INCI/dosis."),
+ ("Pantene", "B (por verificar)", "masivo", "Gran distribución (≈10 €): leave-on anticaída; equivalencia funcional PENDIENTE de ficha/INCI/dosis. Estrato masivo aparte; no se excluye por precio."),
+ ("John Frieda", "B (por verificar)", "masivo", "Gran distribución (≈13 €): serum capilar de volumen/densidad masivo; indirecto."),
+ ("ManCave", "B (por verificar)", "masivo", "Nicho masculino low-cost (cafeína): activo comparable pero público/precio distintos; indirecto."),
+ ("Alpecin", "B (por verificar)", "masivo", "Tónico con cafeína (leave-on) de gran consumo, formato 2×200 ml; activo afín, posicionamiento masivo; indirecto."),
+ ("Plantur", "B (por verificar)", "masivo", "Booster de gran consumo orientado a cabello largo (no caída); indirecto."),
+ ("Nutritive 8H", "C", "sustitutivo", "VERIFICADO en kerastase.ca: se aplica en largos y puntas del cabello seco (necesidad sequedad), no en cuero cabelludo ni caída. Sustituto, no competidor."),
  ("Kérastase", "A?", "premium", "Sérum leave-on anticaída premium de salón/farmacia (35–46 €/90 ml): referencia de precio plausible. A confirmar con INCI y público."),
  ("Caudalie", "A?", "premium", "Sérum capilar anticaída premium (≈34 €/50 ml): leave-on cuero cabelludo; A confirmar con INCI."),
  ("Vichy", "A?", "dermo", "Dermocosmética farmacia (Aminexil Clinical, ≈36 €): leave-on anticaída; A confirmar INCI/claims."),
@@ -41,7 +41,8 @@ for f in ("keepa_busqueda_20261129.json", "keepa_historicos_20261129.json"):
         n, s, j = clasif(r["titulo"])
         rows.append({"pais": r["pais"], "asin": r["asin"], "titulo": r["titulo"], "precio_ref_eur": r.get("precio_ref_eur"), "precio_por_100ml": r.get("precio_por_100ml"),
           "nivel_provisional": n, "segmento": s, "justificacion": j,
-          "valido_argumento_precio_premium": "NO" if s in ("masivo", "sustitutivo") else "SOLO tras verificar INCI/claims",
+          "valido_argumento_precio_premium": "NO (sustituto)" if s == "sustitutivo" else ("ESTRATO MASIVO APARTE: no mezclar con premium; no argumento de rebaja sin eficacia/INCI/dosis" if s == "masivo" else "SOLO tras verificar INCI/claims"),
+          "verificado_con_fabricante": any(k in r["titulo"] for k in ("Elvive Growth","Genesis","Night Density","Ordinary","Nutritive 8H","Dercos")),
           "estado": "HIPÓTESIS (clasificación del analista; sin INCI verificado)"})
 json.dump(rows, open(os.path.join(D, "clasificacion_fichas.json"), "w"), ensure_ascii=False, indent=1)
 with open(os.path.join(D, "clasificacion_fichas.csv"), "w", newline="", encoding="utf-8") as fh:

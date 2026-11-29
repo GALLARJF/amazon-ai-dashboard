@@ -1,0 +1,87 @@
+{
+ "fecha": "2026-11-29",
+ "nota": "Datos de fabricante/minorista recuperados con búsqueda web (sin coste). Dosis en gotas/pulsaciones no se convierten a ml sin dato oficial.",
+ "fichas": [
+  {
+   "producto": "Kérastase Genesis Sérum Anti-Chute Fortifiant 90 ml",
+   "uso_oficial": "1 vez al día, mañana o noche, durante 6 semanas (kerastase.ca Genesis Homme, misma línea); minorista indica 4 dosis sobre cuero cabelludo, sin aclarar",
+   "dosis_ml_dia": "NO DISPONIBLE (dosis en 'pulsaciones/dosis' sin ml oficial)",
+   "activos_declarados": "Aminexil, jengibre, cafeína (descripción minorista Notino)",
+   "formato": "sérum leave-on cuero cabelludo",
+   "fuentes": [
+    "https://www.kerastase.ca/en/collections/genesis-homme/serum-anti-chute-fortifiant-homme.html",
+    "https://www.kerastase.com/products/genesis/serum-anti-chute-fortifiant",
+    "https://mcgrocer.com/products/k-rastase-genesis-anti-hair-fall-nourishing-and-fortifying-hair-serum-for-weakened-hair-90ml-2026460274",
+    "https://www.notino.co.uk/-/pd/KER04934"
+   ],
+   "estado": "REAL VERIFICADO (uso/claims); INCI completo y dosis en ml NO DISPONIBLES",
+   "equivalencia_funcional": "directo (A provisional)"
+  },
+  {
+   "producto": "Nioxin Night Density Rescue Serum 70 ml",
+   "uso_oficial": "2–4 gotas/pipetas en cuero cabelludo, cada noche, sin aclarar (nioxin.com)",
+   "dosis_ml_dia": "NO DISPONIBLE (gotas sin ml oficial)",
+   "activos_declarados": "jengibre, ácido láurico, cafeína, pantenol (nioxin.com US/UK)",
+   "formato": "sérum leave-on cuero cabelludo",
+   "fuentes": [
+    "https://www.nioxin.com/en-NL/products/leave-in/night-density-rescue",
+    "https://www.nioxin.com/en-US/products/leave-in/night-density-rescue",
+    "https://www.nioxin.com/en-GB/products/leave-in/night-density-rescue"
+   ],
+   "estado": "REAL VERIFICADO (uso/activos clave); INCI completo NO DISPONIBLE",
+   "equivalencia_funcional": "directo (A provisional)"
+  },
+  {
+   "producto": "The Ordinary Multi-Peptide Serum for Hair Density 60 ml",
+   "uso_oficial": "sérum leave-on concentrado para el cuero cabelludo, uso diario (theordinary.com)",
+   "dosis_ml_dia": "NO DISPONIBLE en lo recuperado",
+   "activos_declarados": "INCI inicia con cafeína, biotinoyl tripeptide-1, acetyl tetrapeptide-3 + extractos (alerce, guisante, Scutellaria, trigo, soja, trébol rojo, té verde); Redensyl/Capixyl/Procapil/Baicapil/AnaGain",
+   "formato": "sérum acuoso leave-on, sin alcohol",
+   "fuentes": [
+    "https://theordinary.com/en-vi/multi-peptide-serum-for-hair-density-hair-scalp-treatment-100434.html",
+    "https://theordinary.com/product/rdn-multi-peptide-serum-for-hair-density-60ml"
+   ],
+   "estado": "REAL VERIFICADO (INCI parcial de la web del fabricante)",
+   "equivalencia_funcional": "directo (A provisional); contiene cafeína como ACTIVCORE"
+  },
+  {
+   "producto": "L'Oréal Paris Elvive Growth Booster Serum 102 ml",
+   "uso_oficial": "1 dosis = 6 ml al día sobre cuero cabelludo, seco o húmedo, sin aclarar (loreal-paris.co.uk / minoristas)",
+   "dosis_ml_dia": 6.0,
+   "activos_declarados": "Aminexil, niacinamida, extracto de jengibre; INCI incluye Alcohol Denat., Propylene Glycol, Lactic Acid (minorista mcgrocer)",
+   "formato": "sérum leave-on cuero cabelludo",
+   "fuentes": [
+    "https://loreal-paris.co.uk/elvive/growth-booster-anti-hair-loss-serum",
+    "https://mcgrocer.com/products/l-oreal-elvive-growth-booster-anti-hair-loss-scalp-serum-102ml-2026474611"
+   ],
+   "estado": "REAL VERIFICADO (dosis y uso); precio ES de Keepa",
+   "equivalencia_funcional": "DIRECTO funcionalmente (leave-on cuero cabelludo, necesidad caída/densidad, comparte propilenglicol y ácido láctico); estrato MASIVO"
+  },
+  {
+   "producto": "Vichy Dercos Aminexil Clinical 5 (ampollas 21×6 ml)",
+   "uso_oficial": "1 ampolla (6 ml)/día durante 6 semanas; prevención 3/semana (minorista makeup.uk)",
+   "dosis_ml_dia": 6.0,
+   "activos_declarados": "Aminexil 1,5 %, niacinamida (+ SP94, piroctona olamina según líneas)",
+   "formato": "ampollas leave-on cuero cabelludo",
+   "fuentes": [
+    "https://makeup.uk/product/297589",
+    "https://www.vichy.ca/en_CA/3337875522786.html"
+   ],
+   "estado": "REAL VERIFICADO (uso); la ficha ES B0FH5FKY2W es otra presentación (R.E.G.E.N. Booster): no se calcula coste/día",
+   "equivalencia_funcional": "directo (A provisional)"
+  },
+  {
+   "producto": "Kérastase Nutritive 8H Magic Night Serum 90 ml",
+   "uso_oficial": "1–2 pulsaciones antes de dormir, masajear en LARGOS Y PUNTAS del cabello seco o húmedo (kerastase.ca)",
+   "dosis_ml_dia": "NO DISPONIBLE",
+   "activos_declarados": "proteínas vegetales, polímeros anti-sequedad",
+   "formato": "sérum leave-in para cabello (largos y puntas), cabello seco",
+   "fuentes": [
+    "https://www.kerastase.ca/en/nutritive-magic-night-hair-serum.html",
+    "https://www.kerastase.ca/en/collections/nutritive/8h-magic-night-hair-serum.html"
+   ],
+   "estado": "REAL VERIFICADO",
+   "equivalencia_funcional": "NO equivalente (aplica a largos/puntas, necesidad sequedad, no cuero cabelludo): sustituto C CONFIRMADO"
+  }
+ ]
+}

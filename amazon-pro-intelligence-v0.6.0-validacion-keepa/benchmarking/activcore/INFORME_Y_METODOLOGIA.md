@@ -54,3 +54,18 @@ P0: capturar en Keepa BSR e histórico de precios (30/90/180/365 d) de los ASIN 
   - El resto queda "A?" = candidato a directo, **pendiente de INCI/claims verificados**; no se confirma A sin ellos.
 - **Datos que siguen NO DISPONIBLES (no inventados):** BSR por categoría, históricos 30/90/180/365 d, reseñas, vendedores/Buy Box ganador, INCI, dosis oficial. La insignia "comprados el mes pasado" es un suelo redondeado, no ventas.
 - **Pendiente:** ampliar a 10–15 directos por país si la evidencia lo permite, SEO local, análisis de reseñas, ranking de mercados y previsiones justificadas.
+
+## 2 quater. Verificación con fabricante y coste diario (29/11, respuesta a comentario 7252846573)
+
+Fuente: web del fabricante/minoristas (búsqueda web, sin coste) → `fichas_fabricante_20261129.json`. **Equivalencia funcional ≠ segmento de precio**: un masivo puede ser funcionalmente directo y se analiza como **estrato aparte**, no se excluye por precio.
+
+| Producto (ES, Keepa 29/11) | Uso/dosis oficial | €/día | €/30 días | Estado |
+|---|---|---|---|---|
+| **ACTIVCORE** 100 ml a 49,90 € (hipótesis) | 2 ml/día → 50 días | 1,00 | 29,94 | formulación propia |
+| Elvive Growth Booster 100 ml a 6,02 € | 6 ml/día (≈16,7 dosis/frasco) | 0,36 | 10,84 | REAL VERIFICADO (dosis) · estrato masivo, funcionalmente directo |
+| Elvive Full Resist Aminexil-R 102 ml a 12,50 € | 6 ml/día (17 dosis) | 0,74 | 22,06 | REAL VERIFICADO (dosis) · estrato masivo |
+| Kérastase Genesis 90 ml · Nioxin Night Density 70 ml · The Ordinary 60 ml | gotas/pulsaciones sin ml oficial | NO DISPONIBLE | NO DISPONIBLE | no se inventa la conversión a ml |
+
+Lectura honesta: el coste/día de ACTIVCORE (1,00 €) es ≈ 2,8× el del Elvive Growth Booster y ≈ 1,4× el del Full Resist, **pero** esos productos usan 6 ml/día (3× la dosis de ACTIVCORE) y su eficacia comparada NO está probada: no se concluye ni prima ni rebaja. 49,90 € sigue como hipótesis.
+
+Hallazgos de equivalencia: The Ordinary Multi-Peptide contiene cafeína (INCI parcial del fabricante); Elvive Growth Booster comparte propilenglicol y ácido láctico con ACTIVCORE; Kérastase Nutritive 8H **confirmado NO equivalente** (se aplica en largos y puntas, cabello seco): nivel C.
