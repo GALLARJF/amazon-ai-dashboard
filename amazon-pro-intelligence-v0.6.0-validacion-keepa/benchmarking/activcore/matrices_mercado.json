@@ -1,0 +1,191 @@
+{
+ "ranking": [
+  {
+   "pais": "ES",
+   "fichas_A_con_precio_100ml": 20,
+   "mediana_eur_100ml_directos": 43.66,
+   "ratio_activcore_vs_mediana": 1.14,
+   "fichas_keepa": 9,
+   "fichas_con_insignia": 3,
+   "demanda_suelo_insignias_uds_mes": 350,
+   "contribucion_ud_efn_alto": 10.24,
+   "contribucion_ud_efn_bajo": 11.3,
+   "iva": 0.21,
+   "score": 65.8,
+   "confianza": "MEDIA-BAJA",
+   "pesos": "40 % contribución/ud EFN · 30 % demanda (suelo de insignias) · 30 % posición de precio — HIPÓTESIS del analista",
+   "rango": 1
+  },
+  {
+   "pais": "DE",
+   "fichas_A_con_precio_100ml": 9,
+   "mediana_eur_100ml_directos": 42.09,
+   "ratio_activcore_vs_mediana": 1.19,
+   "fichas_keepa": 7,
+   "fichas_con_insignia": 4,
+   "demanda_suelo_insignias_uds_mes": 1050,
+   "contribucion_ud_efn_alto": 6.97,
+   "contribucion_ud_efn_bajo": 6.97,
+   "iva": 0.19,
+   "score": 61.0,
+   "confianza": "BAJA",
+   "pesos": "40 % contribución/ud EFN · 30 % demanda (suelo de insignias) · 30 % posición de precio — HIPÓTESIS del analista",
+   "rango": 2
+  },
+  {
+   "pais": "IT",
+   "fichas_A_con_precio_100ml": 8,
+   "mediana_eur_100ml_directos": 52.83,
+   "ratio_activcore_vs_mediana": 0.94,
+   "fichas_keepa": 6,
+   "fichas_con_insignia": 4,
+   "demanda_suelo_insignias_uds_mes": 600,
+   "contribucion_ud_efn_alto": 6.31,
+   "contribucion_ud_efn_bajo": 6.31,
+   "iva": 0.22,
+   "score": 38.9,
+   "confianza": "BAJA",
+   "pesos": "40 % contribución/ud EFN · 30 % demanda (suelo de insignias) · 30 % posición de precio — HIPÓTESIS del analista",
+   "rango": 3
+  },
+  {
+   "pais": "FR",
+   "fichas_A_con_precio_100ml": 14,
+   "mediana_eur_100ml_directos": 49.18,
+   "ratio_activcore_vs_mediana": 1.01,
+   "fichas_keepa": 8,
+   "fichas_con_insignia": 2,
+   "demanda_suelo_insignias_uds_mes": 350,
+   "contribucion_ud_efn_alto": 6.92,
+   "contribucion_ud_efn_bajo": 6.92,
+   "iva": 0.2,
+   "score": 35.9,
+   "confianza": "BAJA",
+   "pesos": "40 % contribución/ud EFN · 30 % demanda (suelo de insignias) · 30 % posición de precio — HIPÓTESIS del analista",
+   "rango": 4
+  }
+ ],
+ "escenarios": [
+  {
+   "escenario": "conservador",
+   "horizonte_dias": 30,
+   "uds_mes_en_regimen": 30,
+   "tacos": 0.2,
+   "uds_acumuladas": 10,
+   "contribucion_acumulada_eur": 9,
+   "capital_inventario_acumulado_eur": 2510,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "conservador",
+   "horizonte_dias": 90,
+   "uds_mes_en_regimen": 30,
+   "tacos": 0.2,
+   "uds_acumuladas": 60,
+   "contribucion_acumulada_eur": 170,
+   "capital_inventario_acumulado_eur": 2510,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "conservador",
+   "horizonte_dias": 180,
+   "uds_mes_en_regimen": 30,
+   "tacos": 0.2,
+   "uds_acumuladas": 150,
+   "contribucion_acumulada_eur": 483,
+   "capital_inventario_acumulado_eur": 2510,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "conservador",
+   "horizonte_dias": 365,
+   "uds_mes_en_regimen": 30,
+   "tacos": 0.2,
+   "uds_acumuladas": 330,
+   "contribucion_acumulada_eur": 1109,
+   "capital_inventario_acumulado_eur": 5020,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "base",
+   "horizonte_dias": 30,
+   "uds_mes_en_regimen": 60,
+   "tacos": 0.15,
+   "uds_acumuladas": 20,
+   "contribucion_acumulada_eur": 98,
+   "capital_inventario_acumulado_eur": 2510,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "base",
+   "horizonte_dias": 90,
+   "uds_mes_en_regimen": 60,
+   "tacos": 0.15,
+   "uds_acumuladas": 120,
+   "contribucion_acumulada_eur": 705,
+   "capital_inventario_acumulado_eur": 2510,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "base",
+   "horizonte_dias": 180,
+   "uds_mes_en_regimen": 60,
+   "tacos": 0.15,
+   "uds_acumuladas": 300,
+   "contribucion_acumulada_eur": 1821,
+   "capital_inventario_acumulado_eur": 5020,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "base",
+   "horizonte_dias": 365,
+   "uds_mes_en_regimen": 60,
+   "tacos": 0.15,
+   "uds_acumuladas": 660,
+   "contribucion_acumulada_eur": 4053,
+   "capital_inventario_acumulado_eur": 10040,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "optimista",
+   "horizonte_dias": 30,
+   "uds_mes_en_regimen": 120,
+   "tacos": 0.12,
+   "uds_acumuladas": 40,
+   "contribucion_acumulada_eur": 285,
+   "capital_inventario_acumulado_eur": 2510,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "optimista",
+   "horizonte_dias": 90,
+   "uds_mes_en_regimen": 120,
+   "tacos": 0.12,
+   "uds_acumuladas": 240,
+   "contribucion_acumulada_eur": 1825,
+   "capital_inventario_acumulado_eur": 5020,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "optimista",
+   "horizonte_dias": 180,
+   "uds_mes_en_regimen": 120,
+   "tacos": 0.12,
+   "uds_acumuladas": 600,
+   "contribucion_acumulada_eur": 4622,
+   "capital_inventario_acumulado_eur": 7530,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  },
+  {
+   "escenario": "optimista",
+   "horizonte_dias": 365,
+   "uds_mes_en_regimen": 120,
+   "tacos": 0.12,
+   "uds_acumuladas": 1320,
+   "contribucion_acumulada_eur": 10215,
+   "capital_inventario_acumulado_eur": 17570,
+   "estado": "HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+  }
+ ],
+ "fecha": "2026-11-29"
+}

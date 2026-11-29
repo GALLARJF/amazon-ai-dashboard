@@ -1,0 +1,13 @@
+escenario,horizonte_dias,uds_mes_en_regimen,tacos,uds_acumuladas,contribucion_acumulada_eur,capital_inventario_acumulado_eur,estado
+conservador,30,30,0.2,10,9,2510,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+conservador,90,30,0.2,60,170,2510,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+conservador,180,30,0.2,150,483,2510,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+conservador,365,30,0.2,330,1109,5020,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+base,30,60,0.15,20,98,2510,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+base,90,60,0.15,120,705,2510,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+base,180,60,0.15,300,1821,5020,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+base,365,60,0.15,660,4053,10040,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+optimista,30,120,0.12,40,285,2510,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+optimista,90,120,0.12,240,1825,5020,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+optimista,180,120,0.12,600,4622,7530,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"
+optimista,365,120,0.12,1320,10215,17570,"HIPÓTESIS (ventas, rampa de 3 meses, reparto 50/20/20/10 y TACoS supuestos; tarifas ES/FR/IT locales POR CONFIRMAR)"

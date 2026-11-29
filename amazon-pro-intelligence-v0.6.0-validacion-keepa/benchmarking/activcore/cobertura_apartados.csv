@@ -1,0 +1,16 @@
+entregable,estado,evidencia,pendiente
+Equivalentes funcionales verificados (10–15 por país),PARCIAL,"61 fichas únicas país+ASIN (ES 24 · FR 14 · DE 12 · IT 11); nivel A? = 50, pero ninguno 'A' definitivo; verificados con fabricante: pocos (Elvive ×2, Kérastase Nutritive 8H → C, The Ordinary parcial)",Verificación INCI/claims/dosis de las A? restantes
+ASIN / variante,REAL VERIFICADO (30 fichas Keepa) + resto de fichas por búsqueda,keepa_historicos_20261129.json; clasificacion_fichas.csv,Variantes/packs no recorridos
+Fabricante / INCI / claims,PARCIAL,fichas_fabricante_20261129.json,INCI completo de la mayoría de A?
+PVP normalizado (€/100 ml),HECHO donde hay ml y precio,"clasificacion_fichas.csv, ranking_mercados.csv",Fichas sin ml → NO DISPONIBLE
+Dosis verificable y coste diario,PARCIAL,"INFORME §2 quater: ACTIVCORE 1,00 €/día vs Elvive 0,36/0,74",Kérastase/Nioxin/The Ordinary: dosis en ml NO DISPONIBLE
+BSR,NO DISPONIBLE en esta entrega,Requiere lectura de Keepa gráficos (sesión Pro de José),Extraer BSR actual/30/90/180/365 d
+Históricos de precio 30/90/180/365,NO DISPONIBLE (solo foto puntual 29/11),,Keepa web gráficos
+Reseñas,NO DISPONIBLE,,Recuento/valoración por ASIN
+SEO local,NO DISPONIBLE,,Títulos/keywords por país: sin datos de búsqueda
+Ranking de mercados con confianza,"HECHO (HIPÓTESIS ponderada, confianza BAJA/MEDIA-BAJA)",ranking_mercados.csv,Mejorará con BSR/reseñas
+Escenarios 30/90/180/365,HECHO (HIPÓTESIS de ventas),escenarios_30_90_180_365.csv,
+"Economía EFN por país a 49,90 €",HECHO con tarifas del candidato (ES/FR/IT locales POR CONFIRMAR),docs/comercial/europa/ (rama integración),
+200 uds compartidas y escalabilidad 1/6/20/40,"HECHO (rama integración, SIMULACIÓN)",docs/comercial/europa/,
+Posicionamiento y publicidad,HECHO como recomendación condicionada,RESUMEN_EJECUTIVO.md,Validar con datos reales de campaña
+Badges Amazon ≠ ventas exactas,RESPETADO,Insignia 'comprados el mes pasado' = suelo redondeado,
