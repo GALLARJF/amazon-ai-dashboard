@@ -2,6 +2,7 @@
 Aislamiento: TODA lectura/escritura de datos de negocio exige account_id y se filtra por él (no se mezclan contabilidades/titularidades).
 Sin secretos: contraseñas con scrypt+sal; sesiones guardadas como hash SHA-256 del token."""
 import hashlib, hmac, json, os, secrets, sqlite3, threading, time
+from . import auth_policy as AUTH
 
 KINDS = {"brand", "product", "dossier", "dataset", "evidence", "task", "ai_run", "query", "approval", "news", "cost_doc", "plan", "bench7_run"}
 ROLES = {"viewer": 0, "analyst": 1, "approver": 2, "admin": 3}   # viewer: SOLO LECTURA (lee como admin; nunca escribe)
@@ -10,6 +11,10 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL, legal_entity TEXT NOT NULL, seller_central_ref TEXT, marketplaces TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY, pw_salt BLOB NOT NULL, pw_hash BLOB NOT NULL, role TEXT NOT NULL, accounts TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, username TEXT NOT NULL, csrf TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_attempts(username TEXT PRIMARY KEY, failures INTEGER NOT NULL, locked_until REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_factors(username TEXT NOT NULL, factor_id TEXT NOT NULL, last_step INTEGER NOT NULL, PRIMARY KEY(username, factor_id));
+CREATE TABLE IF NOT EXISTS password_history(id INTEGER PRIMARY KEY, username TEXT NOT NULL, salt BLOB NOT NULL, digest BLOB NOT NULL, changed_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_password_history ON password_history(username, id DESC);
 CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), kind TEXT NOT NULL, key TEXT, data TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, created_by TEXT);
 CREATE TABLE IF NOT EXISTS ai_budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, real INTEGER NOT NULL, state TEXT NOT NULL, worst REAL NOT NULL, actual REAL, model TEXT, created_at TEXT NOT NULL, closed_at TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS keepa_cache(k TEXT PRIMARY KEY, domain INTEGER NOT NULL, asin TEXT NOT NULL, params TEXT NOT NULL, fetched_at REAL NOT NULL, data TEXT NOT NULL);
@@ -32,8 +37,11 @@ def canon(o):
 
 
 class Store:
-    def __init__(self, path=":memory:"):
+    def __init__(self, path=":memory:", *, factors=None, require_mfa=False, clock=time.time):
         self.lock = threading.RLock(); self.path = path
+        self.factors = dict(factors or {})
+        self.require_mfa = require_mfa
+        self.clock = clock
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
@@ -49,33 +57,111 @@ class Store:
     def create_user(self, username, password, role, accounts):
         if role not in ROLES or len(password) < 10 or not username.isidentifier():
             raise ValueError("usuario/rol/contraseña inválidos (mínimo 10 caracteres)")
+        if self.require_mfa and not AUTH.password_allowed(username, password):
+            raise ValueError("la contraseña no cumple la política cloud")
         salt = os.urandom(16)
-        with self.lock:
-            self.db.execute("INSERT OR REPLACE INTO users VALUES(?,?,?,?,?,1)", (username, salt, self._hash(password, salt), role, json.dumps(accounts)))
-            self.db.commit()
-        self.audit(None, "system", "user.create", {"username": username, "role": role, "accounts": accounts})
+        digest = self._hash(password, salt)
+        with self.lock, self.db:
+            if self.require_mfa and self.db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+                raise ValueError("la cuenta ya existe")
+            self.db.execute("INSERT OR REPLACE INTO users VALUES(?,?,?,?,?,1)", (username, salt, digest, role, json.dumps(accounts)))
+            self.db.execute("DELETE FROM sessions WHERE username=?", (username,))
+            self.db.execute("DELETE FROM auth_attempts WHERE username=?", (username,))
+            self._record_password(username, salt, digest)
+            self.audit(None, "system", "user.create", {"username": username, "role": role, "accounts": accounts})
 
-    def rotate_password(self, username, password):
-        """Cambia la contraseña conservando rol y cuentas, reactiva al usuario y cierra TODAS sus sesiones. Auditado sin la contraseña."""
+    def _record_password(self, username, salt, digest):
+        self.db.execute("INSERT INTO password_history(username,salt,digest,changed_at) VALUES(?,?,?,?)",
+                        (username, salt, digest, self.clock()))
+        self.db.execute("""DELETE FROM password_history WHERE username=? AND id NOT IN
+                          (SELECT id FROM password_history WHERE username=? ORDER BY id DESC LIMIT ?)""",
+                        (username, username, AUTH.PASSWORD_HISTORY))
+
+    def rotate_password(self, username, password, *, recovery=False):
+        """Conserva el estado de la cuenta y revoca todas sus sesiones."""
         if len(password) < 12: raise ValueError("la contraseña nueva debe tener al menos 12 caracteres")
-        with self.lock:
-            if not self.db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone(): raise LookupError("usuario inexistente")
+        with self.lock, self.db:
+            user = self.db.execute("SELECT pw_salt,pw_hash FROM users WHERE username=?", (username,)).fetchone()
+            if not user:
+                raise LookupError("usuario inexistente")
+            if self.require_mfa:
+                if not AUTH.password_allowed(username, password):
+                    raise ValueError("la contraseña no cumple la política cloud")
+                history = self.db.execute("SELECT salt,digest,changed_at FROM password_history WHERE username=? ORDER BY id DESC", (username,)).fetchall()
+                if history and not recovery and self.clock() - history[0]["changed_at"] < AUTH.PASSWORD_MIN_AGE:
+                    raise ValueError("la contraseña actual todavía no cumple la antigüedad mínima")
+                previous = [(row["salt"], row["digest"]) for row in history]
+                if not previous:
+                    previous = [(user["pw_salt"], user["pw_hash"])]
+                if any(hmac.compare_digest(self._hash(password, salt), digest) for salt, digest in previous):
+                    raise ValueError("no se puede reutilizar una contraseña reciente")
+                if not history:
+                    self._record_password(username, user["pw_salt"], user["pw_hash"])
             salt = os.urandom(16)
-            self.db.execute("UPDATE users SET pw_salt=?, pw_hash=?, active=1 WHERE username=?", (salt, self._hash(password, salt), username))
-            self.db.execute("DELETE FROM sessions WHERE username=?", (username,)); self.db.commit()
-        self.audit(None, "system", "user.rotate", {"username": username})
+            digest = self._hash(password, salt)
+            self.db.execute("UPDATE users SET pw_salt=?, pw_hash=? WHERE username=?", (salt, digest, username))
+            self._record_password(username, salt, digest)
+            self.db.execute("DELETE FROM sessions WHERE username=?", (username,))
+            self.db.execute("DELETE FROM auth_attempts WHERE username=?", (username,))
+            self.audit(None, "system", "user.recover_password" if recovery else "user.rotate", {"username": username})
 
-    def login(self, username, password):
-        with self.lock:
+    def revoke_sessions(self):
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM sessions")
+
+    def _login_failure(self, user, timestamp, reason):
+        if not user:
+            self.audit(None, "anonymous", "login.fail", {})
+            return
+        username = user["username"]
+        row = self.db.execute("SELECT failures,locked_until FROM auth_attempts WHERE username=?", (username,)).fetchone()
+        if row and row["locked_until"] > timestamp:
+            return
+        failures = row["failures"] + 1 if row and not row["locked_until"] else 1
+        locked = failures >= AUTH.FAILURE_LIMIT
+        self.db.execute("INSERT OR REPLACE INTO auth_attempts VALUES(?,?,?)",
+                        (username, failures, timestamp + AUTH.LOCK_SECONDS if locked else 0))
+        self.audit(None, username, "login.locked" if locked else "login.fail", {"reason": reason})
+
+    def _check_factor(self, username, otp, timestamp):
+        secret = self.factors.get(username)
+        if not secret:
+            return not self.require_mfa
+        step = AUTH.matching_step(secret, otp, timestamp)
+        if step is None:
+            return False
+        fingerprint = AUTH.factor_id(secret)
+        row = self.db.execute("SELECT last_step FROM auth_factors WHERE username=? AND factor_id=?", (username, fingerprint)).fetchone()
+        if row and step <= row["last_step"]:
+            return False
+        self.db.execute("INSERT OR REPLACE INTO auth_factors VALUES(?,?,?)", (username, fingerprint, step))
+        return True
+
+    def login(self, username, password, otp=None):
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            timestamp = self.clock()
             u = self.db.execute("SELECT * FROM users WHERE username=? AND active=1", (username,)).fetchone()
-            ok = bool(u) and hmac.compare_digest(self._hash(password, u["pw_salt"]), u["pw_hash"]) if u else hmac.compare_digest(self._hash(password, b"x" * 16), b"\0" * 32)
-            if not ok:
-                self.audit(None, username[:40], "login.fail", {})
+            digest = self._hash(password, u["pw_salt"] if u else b"x" * 16)
+            if not u or not hmac.compare_digest(digest, u["pw_hash"]):
+                self._login_failure(u, timestamp, "password")
+                return None
+            locked = self.db.execute("SELECT locked_until FROM auth_attempts WHERE username=?", (username,)).fetchone()
+            if locked and locked["locked_until"] > timestamp:
+                return None
+            if self.require_mfa:
+                latest = self.db.execute("SELECT changed_at FROM password_history WHERE username=? ORDER BY id DESC LIMIT 1", (username,)).fetchone()
+                if not latest or timestamp - latest["changed_at"] >= AUTH.PASSWORD_MAX_AGE or not AUTH.password_allowed(username, password):
+                    self._login_failure(u, timestamp, "password_rotation_required")
+                    return None
+            if not self._check_factor(username, otp, timestamp):
+                self._login_failure(u, timestamp, "factor")
                 return None
             token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-            self.db.execute("INSERT INTO sessions VALUES(?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), username, csrf, time.time() + SESSION_TTL))
-            self.db.commit()
-        self.audit(None, username, "login.ok", {})
+            self.db.execute("DELETE FROM auth_attempts WHERE username=?", (username,))
+            self.db.execute("DELETE FROM sessions WHERE expires<=?", (timestamp,))
+            self.db.execute("INSERT INTO sessions VALUES(?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), username, csrf, timestamp + SESSION_TTL))
+            self.audit(None, username, "login.ok", {"mfa": username in self.factors})
         return {"token": token, "csrf": csrf}
 
     def session(self, token):
@@ -84,8 +170,12 @@ class Store:
         h = hashlib.sha256(token.encode()).hexdigest()
         with self.lock:
             s = self.db.execute("SELECT s.csrf,s.expires,u.username,u.role,u.accounts FROM sessions s JOIN users u USING(username) WHERE token_hash=? AND u.active=1", (h,)).fetchone()
-            if not s or s["expires"] < time.time():
+            if not s or s["expires"] <= self.clock():
                 return None
+            if self.require_mfa:
+                latest = self.db.execute("SELECT changed_at FROM password_history WHERE username=? ORDER BY id DESC LIMIT 1", (s["username"],)).fetchone()
+                if s["username"] not in self.factors or not latest or self.clock() - latest["changed_at"] >= AUTH.PASSWORD_MAX_AGE:
+                    return None
             return {"username": s["username"], "role": s["role"], "accounts": json.loads(s["accounts"]), "csrf": s["csrf"]}
 
     def logout(self, token):

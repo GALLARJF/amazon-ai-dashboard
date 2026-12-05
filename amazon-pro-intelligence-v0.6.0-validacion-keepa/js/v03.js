@@ -17,10 +17,21 @@
 
   /* ---------- sesión ---------- */
   function loginForm(msg, u0) {
-    root.APP.openModal(`<h3>Acceso <small>sesión local · solo 127.0.0.1</small></h3>${msg ? `<div class="f warn">${esc(msg)}</div>` : ''}
+    root.APP.openModal(`<h3>Acceso</h3>${msg ? `<div class="f warn">${esc(msg)}</div>` : ''}
       <form id="lgForm"><label class="fld">Usuario<input id="lgU" autocomplete="username" value="${esc(u0 || '')}"></label><label class="fld">Contraseña<input id="lgP" type="password" autocomplete="current-password"></label>
-      <p style="margin-top:8px"><button class="btn" id="lgGo">Entrar</button></p></form><p class="muted">El primer arranque muestra la contraseña del usuario «admin» en la consola del servidor.</p>`);
-    $('#lgForm').onsubmit = async (e) => { e.preventDefault(); const r = await api('POST', '/api/login', { username: $('#lgU').value, password: $('#lgP').value }); if (!r.ok) return loginForm(r.j.error || 'Error de acceso', $('#lgU').value); $('#modal').hidden = true; setRole(r.j.role); V.user = r.j.user; V.csrf = r.j.csrf; await boot(); };
+      <label class="fld">Código de autenticación, si está habilitado<input id="lgOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
+      <p style="margin-top:8px"><button class="btn" id="lgGo">Entrar</button></p></form>`);
+    $('#lgForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const username = $('#lgU').value;
+      const r = await api('POST', '/api/login', { username, password: $('#lgP').value, otp: $('#lgOtp').value });
+      if (!r.ok) return loginForm(r.j.error || 'Error de acceso', username);
+      $('#modal').hidden = true;
+      setRole(r.j.role);
+      V.user = r.j.user;
+      V.csrf = r.j.csrf;
+      await boot();
+    };
   }
   function setRole(r) { V.roleReal = r; V.viewer = r === 'viewer'; V.role = V.viewer ? 'admin' : r; document.body.classList.toggle('viewer', V.viewer); V.ro = V.viewer || document.body.classList.contains('staging'); if (V.ro) lockUi(); }
   /* viewer: la interfaz bloquea además lo que ya bloquea el backend (403) */

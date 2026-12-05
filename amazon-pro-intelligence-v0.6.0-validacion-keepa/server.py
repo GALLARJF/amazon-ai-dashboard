@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from backend import bench7 as B7, api_k4 as API4K, api6 as API6, api7 as API7, api_comercial as API8, ai as AI, coworkers as COW, engine as ENG, pilot as PILOT, synthetic as SY, envfile as ENVF, keepa as KP, activcore as AC, eu as EU, eu_director as EUD, catalog as CT, discovery as DSC, k3 as K3M, k3_service as K3S
 from backend.director import Director
+from backend.auth_policy import load_factors
 from backend.login_limit import LoginLimit
 from backend.store import Store, Forbidden
 from backend import conectores100 as C
@@ -669,11 +670,11 @@ class H(BaseHTTPRequestHandler):
             if not limit.acquire(username.casefold()):
                 return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
             try:
-                r = APP["store"].login(username, password)
+                r = APP["store"].login(username, password, b.get("otp"))
             finally:
                 limit.release()
             if not r:
-                return self._json({"error": "credenciales inválidas"}, 401)
+                return self._json({"error": "acceso denegado. Verifica usuario, contraseña y código si corresponde."}, 401)
             s = APP["store"].session(r["token"])
             return self._json({"user": s["username"], "role": s["role"], "csrf": r["csrf"]}, extra={"Set-Cookie": f"{COOKIE}={r['token']}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800" + ("; Secure" if CLOUD else "")})
         if not path.startswith("/api/"):
@@ -824,9 +825,15 @@ class H(BaseHTTPRequestHandler):
         return self._json({"error": "no encontrado"}, 404)
 
     def _connector_test(self):
+        if CLOUD:
+            session = self._sess(write=True)
+            if not session:
+                return
+            if session["role"] != "admin":
+                return self._json({"error": "solo administrador"}, 403)
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
             return self._json({"error": "se requiere application/json"}, 415)
-        if not hmac.compare_digest(self.headers.get("X-Admin-Token") or "", STATE["admin_token"] or "\0"):
+        if not CLOUD and not hmac.compare_digest(self.headers.get("X-Admin-Token") or "", STATE["admin_token"] or "\0"):
             return self._json({"error": "token de administrador requerido"}, 401)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -917,9 +924,10 @@ def rotate_credentials(store):
     """V1.0 cloud: recuperación del administrador y rotación de contraseñas SIN chat. El propietario cambia el secreto en el panel del proveedor y pone AMAZON_PRO_ROTATE="admin,sergio";
     al arrancar se aplican (mín. 12 caracteres), se cierran las sesiones de esos usuarios y se audita sin contraseñas. Después conviene quitar AMAZON_PRO_ROTATE (reaplicarlo es inofensivo)."""
     hechos = []
+    recovery_users = {name.strip() for name in (os.environ.get("AMAZON_PRO_RECOVER_USERS") or "").split(",")}
     for name in [x.strip() for x in (os.environ.get("AMAZON_PRO_ROTATE") or "").split(",") if x.strip()]:
         var = "AMAZON_PRO_ADMIN_PASSWORD" if name == "admin" else "AMAZON_PRO_PASSWORD_" + name.upper()
-        try: store.rotate_password(name, os.environ.get(var) or ""); hechos.append(name)
+        try: store.rotate_password(name, os.environ.get(var) or "", recovery=name in recovery_users); hechos.append(name)
         except (ValueError, LookupError) as e: print("rotación omitida para", name, "-", type(e).__name__, flush=True)
     return hechos
 
@@ -952,12 +960,18 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
     STATE["admin_token"] = admin_token or os.environ.get("AMAZON_PRO_ADMIN_TOKEN") or secrets.token_urlsafe(24)
     os.makedirs(os.path.join(ROOT, "data"), exist_ok=True)
     _dbp = db_path or os.environ.get("AMAZON_PRO_DB") or os.path.join(ROOT, "data", "amazon_pro.db")
+    restored = False
     if _dbp != ":memory:":
         from backend import respaldo100 as _RB
         _res = _RB.aplicar_pendiente(_dbp)
+        restored = bool(_res and _res.get("restaurado"))
         if _res: print("restauración pendiente:", "APLICADA" if _res.get("restaurado") else "RECHAZADA (" + str(_res.get("motivo"))[:120] + ")", flush=True)
         _RB.abrir_seguro(_dbp)   # V1.0: una BD dañada detiene el arranque con mensaje claro y SIN tocarla
-    APP["store"] = Store(_dbp)
+    factors = load_factors(os.environ.get("AMAZON_PRO_MFA_CONFIG"))
+    require_mfa = CLOUD and (not STAGING or bool(factors))
+    APP["store"] = Store(_dbp, factors=factors, require_mfa=require_mfa)
+    if CLOUD or restored:
+        APP["store"].revoke_sessions()
     APP["cfg_fn"] = cfg_fn or AI.config
     APP["director"] = Director(APP["store"], APP["cfg_fn"])
     APP["keepa_env"] = keepa_env_fn or (lambda: None)  # None → os.environ (cargado desde keepa.env al arrancar)
