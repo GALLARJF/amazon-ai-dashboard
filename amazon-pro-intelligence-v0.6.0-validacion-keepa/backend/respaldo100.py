@@ -2,6 +2,10 @@
 Copia coherente con la API de backup de SQLite + hash SHA-256 en fichero hermano; la restauración verifica hash, integridad y cadena de auditoría ANTES de tocar nada,
 y deja una copia del estado previo. Una BD corrupta falla de forma controlada: nunca se borra ni se sobrescribe."""
 import hashlib, os, shutil, sqlite3, time
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 class RespaldoError(Exception): pass
 
@@ -15,12 +19,15 @@ def verificar(path):
     """Devuelve {ok, integridad, auditoria, filas_auditoria, motivo}. No modifica el fichero (abre en solo lectura)."""
     if not os.path.isfile(path): return {"ok": False, "motivo": "no existe"}
     try:
-        c = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
-        ic = c.execute("PRAGMA integrity_check").fetchone()[0]
-        if ic != "ok": c.close(); return {"ok": False, "integridad": ic, "motivo": "integridad SQLite fallida"}
         import json, hashlib as H
         from .store import canon
-        rows = c.execute("SELECT seq,ts,account_id,actor,action,detail,prev_hash,hash FROM audit ORDER BY seq").fetchall(); c.close(); prev = "0" * 64
+        uri = Path(path).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as c:
+            ic = c.execute("PRAGMA integrity_check").fetchone()[0]
+            if ic != "ok":
+                return {"ok": False, "integridad": ic, "motivo": "integridad SQLite fallida"}
+            rows = c.execute("SELECT seq,ts,account_id,actor,action,detail,prev_hash,hash FROM audit ORDER BY seq").fetchall()
+        prev = "0" * 64
         for r in rows:
             body = canon({"ts": r[1], "account": r[2], "actor": r[3], "action": r[4], "detail": json.loads(r[5])})
             if r[6] != prev or H.sha256((prev + body).encode()).hexdigest() != r[7]: return {"ok": False, "integridad": ic, "motivo": "cadena de auditoría rota en seq %s" % r[0]}
@@ -30,17 +37,30 @@ def verificar(path):
         return {"ok": False, "motivo": "BD ilegible o corrupta: %s" % type(e).__name__}
 
 def respaldar(db_path, dest_dir):
-    os.makedirs(dest_dir, exist_ok=True); v = verificar(db_path)
-    if not v["ok"]: raise RespaldoError("no se respalda una BD no íntegra: " + v["motivo"])
-    out = os.path.join(dest_dir, "respaldo_%s.db" % time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
-    src = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True); dst = sqlite3.connect(out); src.backup(dst); dst.close(); src.close()
-    h = _sha(out); open(out + ".sha256", "w").write("%s  %s\n" % (h, os.path.basename(out)))
-    return {"fichero": out, "sha256": h, "bytes": os.path.getsize(out), "verificacion": verificar(out)}
+    os.makedirs(dest_dir, mode=0o700, exist_ok=True)
+    timestamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    name = f"respaldo_{timestamp}_{uuid4().hex}.db"
+    out = Path(dest_dir) / name
+    uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+    with TemporaryDirectory(dir=dest_dir) as scratch:
+        candidate = Path(scratch) / name
+        with closing(sqlite3.connect(uri, uri=True)) as src, closing(sqlite3.connect(candidate)) as dst:
+            src.backup(dst)
+        verification = verificar(candidate)
+        if not verification["ok"]:
+            raise RespaldoError("no se publica una copia no íntegra: " + verification["motivo"])
+        h = _sha(candidate)
+        sidecar = candidate.with_suffix(".db.sha256")
+        sidecar.write_text(f"{h}  {name}\n", encoding="ascii")
+        os.replace(candidate, out)
+        os.replace(sidecar, out.with_suffix(".db.sha256"))
+    return {"fichero": str(out), "sha256": h, "bytes": out.stat().st_size, "verificacion": verification}
 
 def restaurar(respaldo, db_path):
     sidecar = respaldo + ".sha256"
     if not os.path.isfile(sidecar): raise RespaldoError("falta el hash .sha256 del respaldo")
-    if open(sidecar).read().split()[0] != _sha(respaldo): raise RespaldoError("el hash no coincide: respaldo alterado o dañado")
+    checksum = Path(sidecar).read_text(encoding="ascii").split()
+    if not checksum or checksum[0] != _sha(respaldo): raise RespaldoError("el hash no coincide: respaldo alterado o dañado")
     v = verificar(respaldo)
     if not v["ok"]: raise RespaldoError("respaldo no íntegro: " + v["motivo"])
     previo = None

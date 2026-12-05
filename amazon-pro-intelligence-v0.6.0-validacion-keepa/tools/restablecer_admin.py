@@ -4,6 +4,8 @@
 - Deja constancia en la auditoría (sin contraseña, sin token).
 - No desactiva la autenticación. No lee ni imprime la clave de OpenAI."""
 import getpass, os, secrets, socket, sqlite3, sys, time
+from contextlib import closing
+from pathlib import Path
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 
 
@@ -33,6 +35,10 @@ def backup(path):
 def restablecer(path, new_password):
     """Devuelve (ok, mensaje). Lógica separada para poder probarla."""
     from backend.store import Store
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        managed = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='auth_settings'").fetchone()
+        if managed and db.execute("SELECT 1 FROM auth_settings WHERE name='managed_mfa'").fetchone():
+            return False, "Usa el procedimiento de recuperación del entorno con MFA."
     if len(new_password) < 10:
         return False, "La contraseña debe tener al menos 10 caracteres."
     copia = backup(path)
@@ -52,6 +58,9 @@ def restablecer(path, new_password):
 
 def main():
     p = db_path()
+    if os.environ.get("RENDER_EXTERNAL_HOSTNAME") or os.environ.get("AMAZON_PRO_PUBLIC_HOST"):
+        print("El restablecimiento local no se ejecuta en un servicio cloud. Usa el procedimiento de recuperación del entorno.")
+        return 1
     print("\n  RESTABLECER CONTRASEÑA DE ADMIN (no borra nada)\n")
     if not os.path.exists(p):
         print("  No encuentro la base de datos en:\n   ", p, "\n  Si usabas OTRA carpeta de la app, ejecuta este archivo desde ESA carpeta."
@@ -62,9 +71,10 @@ def main():
         return 1
     print("  Escribe la NUEVA contraseña (mínimo 10 caracteres). No se verá al escribir.")
     print("  Si pulsas solo ENTER, se genera una aleatoria que se muestra UNA vez.\n")
-    a = getpass.getpass("  Nueva contraseña: ")
+    read_password = getpass.getpass if sys.stdin.isatty() else input
+    a = read_password("  Nueva contraseña: ")
     if a:
-        if a != getpass.getpass("  Repítela:         "):
+        if a != read_password("  Repítela:         "):
             print("\n  No coinciden. No se ha cambiado nada."); return 1
         pw, shown = a, False
     else:
