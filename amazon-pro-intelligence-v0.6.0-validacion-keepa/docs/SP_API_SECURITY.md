@@ -28,7 +28,7 @@ Ejecutar `python tests/spapi_mfa_test.py` con cuentas y base desechables. Stagin
 3. En pérdida del factor, confirmar identidad de nuevo por un canal independiente y retirar el factor anterior. Configurar un factor nuevo y una contraseña nueva. El operador incluye la cuenta en `AMAZON_PRO_ROTATE` y, si el incidente requiere omitir la antigüedad mínima, en `AMAZON_PRO_RECOVER_USERS`. La recuperación conserva una cuenta desactivada como tal, invalida sesiones y respeta el historial de contraseñas. No se emiten códigos de recuperación que eludan el segundo factor.
 4. En el entorno autorizado, comprobar que el reinicio revocó la sesión anterior, que factor y contraseña antiguos fallan y que los nuevos funcionan. Registrar el resultado de la rotación y retirar los indicadores temporales de recuperación. El acceso a los secretos y los cambios de configuración requieren permisos del custodio. La aprobación de producción es independiente.
 
-Las semillas TOTP permanecen fuera de SQLite. La base guarda la huella del factor y el último intervalo usado. Al restaurar una copia anterior, revocar sesiones y esperar al menos dos intervalos TOTP antes de reabrir el acceso, o sustituir los factores afectados si la copia o el entorno se consideran comprometidos.
+Las semillas TOTP permanecen fuera de SQLite. La base guarda la huella del factor y el último intervalo usado. La restauración gestionada revoca las sesiones y bloquea los códigos TOTP de la ventana actual y la siguiente. Si la copia o el entorno se consideran comprometidos, sustituir los factores afectados. El restablecimiento local heredado rechaza bases gestionadas con MFA.
 
 ## Respuesta a incidentes propuesta
 

@@ -972,6 +972,8 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
     APP["store"] = Store(_dbp, factors=factors, require_mfa=require_mfa)
     if CLOUD or restored:
         APP["store"].revoke_sessions()
+    if restored:
+        APP["store"].protect_restored_factors()
     APP["cfg_fn"] = cfg_fn or AI.config
     APP["director"] = Director(APP["store"], APP["cfg_fn"])
     APP["keepa_env"] = keepa_env_fn or (lambda: None)  # None → os.environ (cargado desde keepa.env al arrancar)

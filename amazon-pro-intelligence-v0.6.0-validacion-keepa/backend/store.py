@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY, pw_salt BLOB NOT NUL
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, username TEXT NOT NULL, csrf TEXT NOT NULL, expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS auth_attempts(username TEXT PRIMARY KEY, failures INTEGER NOT NULL, locked_until REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS auth_factors(username TEXT NOT NULL, factor_id TEXT NOT NULL, last_step INTEGER NOT NULL, PRIMARY KEY(username, factor_id));
+CREATE TABLE IF NOT EXISTS auth_settings(name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS password_history(id INTEGER PRIMARY KEY, username TEXT NOT NULL, salt BLOB NOT NULL, digest BLOB NOT NULL, changed_at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_password_history ON password_history(username, id DESC);
 CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), kind TEXT NOT NULL, key TEXT, data TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, created_by TEXT);
@@ -45,6 +46,8 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        if self.require_mfa:
+            self.db.execute("INSERT OR IGNORE INTO auth_settings VALUES('managed_mfa')")
         # una reserva «reserved» que sobrevive a un reinicio = proceso caído en mitad de una llamada → consumo INCIERTO (se sigue cobrando el peor caso)
         self.db.execute("UPDATE ai_budget SET state='uncertain', note='INTERRUMPIDA_POR_REINICIO', closed_at=? WHERE state='reserved'", (now(),))
         self.db.commit()
@@ -108,6 +111,15 @@ class Store:
     def revoke_sessions(self):
         with self.lock, self.db:
             self.db.execute("DELETE FROM sessions")
+
+    def protect_restored_factors(self):
+        """A restored database can predate an already accepted TOTP."""
+        cutoff = int(self.clock()) // AUTH.TOTP_PERIOD + 1
+        with self.lock, self.db:
+            for username, secret in self.factors.items():
+                self.db.execute("""INSERT INTO auth_factors VALUES(?,?,?)
+                                ON CONFLICT(username,factor_id) DO UPDATE SET last_step=max(last_step,excluded.last_step)""",
+                                (username, AUTH.factor_id(secret), cutoff))
 
     def _login_failure(self, user, timestamp, reason):
         if not user:

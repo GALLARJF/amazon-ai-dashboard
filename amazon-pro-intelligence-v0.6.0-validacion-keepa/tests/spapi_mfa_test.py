@@ -112,6 +112,18 @@ class Authentication(unittest.TestCase):
         strict.rotate_password("auditor", REPLACEMENT)
         self.assertIsNotNone(strict.login("auditor", REPLACEMENT, self.otp()))
 
+    def test_restored_factor_window_and_local_recovery_boundary(self):
+        from tools.restablecer_admin import restablecer
+
+        st = self.store()
+        st.create_user("auditor", PASSWORD, "admin", [])
+        st.protect_restored_factors()
+        self.assertIsNone(st.login("auditor", PASSWORD, self.otp()))
+        self.at += 2 * auth.TOTP_PERIOD
+        self.assertIsNotNone(st.login("auditor", PASSWORD, self.otp()))
+        self.assertFalse(restablecer(self.path, REPLACEMENT)[0])
+        self.assertFalse((Path(self.tmp.name) / "copias").exists())
+
     def test_http_without_writing_staging_data(self):
         encoded = base64.b32encode(self.key).decode("ascii")
         os.environ.update(AMAZON_PRO_STAGING="1", AMAZON_PRO_PUBLIC_HOST="mfa-test.example.com",
