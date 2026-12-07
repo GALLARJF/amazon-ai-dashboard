@@ -1,16 +1,17 @@
 """V1.0 · Despliegue cloud — modo cloud del servidor (proceso real, Host/HTTPS del proxy simulados), usuarios sembrados por variables secretas, respaldo automático, y paquete de despliegue sin secretos.
 NO prueba un despliegue real en un proveedor ni la construcción de la imagen Docker (no hay demonio Docker en esta sesión)."""
 import http.client, json, os, re, socket, subprocess, sys, tempfile, time
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(ROOT, "tests"))
+import cloud_fixtures as CF
 R = []
 def check(n, c): R.append(bool(c)); print(("OK   " if c else "FAIL ") + n)
-H = "demo.example.com"; ADMINPW = "ClaveAdminDePrueba-123"; SERGPW = "ClaveSergioDePrueba-456"
+H = "demo.example.com"; ADMINPW = CF.ADMIN_PW; SERGPW = CF.SERGIO_PW; FACT = CF.Factors("admin", "sergio")
 def libre():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 def arrancar(tmp, extra=None, port=None):
     port = port or libre(); env = {k: v for k, v in os.environ.items() if not k.startswith(("AMAZON_PRO", "KEEPA", "OPENAI"))}
     env.update(AMAZON_PRO_PUBLIC_HOST=H, AMAZON_PRO_DB=os.path.join(tmp, "s.db"), AMAZON_PRO_BACKUP_DIR=os.path.join(tmp, "bk"), AMAZON_PRO_ADMIN_PASSWORD=ADMINPW, AMAZON_PRO_SEED_USERS="sergio:approver,corto:analyst,jefe:admin",
-               AMAZON_PRO_PASSWORD_SERGIO=SERGPW, AMAZON_PRO_PASSWORD_CORTO="corta", AMAZON_PRO_PASSWORD_JEFE="UnaClaveLargaDeJefe-1", AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", PORT=str(port)); env.update(extra or {})
+               AMAZON_PRO_PASSWORD_SERGIO=SERGPW, AMAZON_PRO_PASSWORD_CORTO="corta", AMAZON_PRO_PASSWORD_JEFE="UnaClaveLargaDeJefe-1", AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", PORT=str(port), **FACT.env()); env.update(extra or {})
     p = subprocess.Popen([sys.executable, "server.py"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for _ in range(100):
         try:
@@ -23,19 +24,21 @@ def req(port, m, path, body=None, host=H, proto="https", cookie=None, csrf=None,
     if csrf: h["X-CSRF-Token"] = csrf
     if origin: h["Origin"] = origin
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=20); c.request(m, path, json.dumps(body) if body is not None else None, h); r = c.getresponse(); d = r.read().decode(); return r.status, d, dict(r.getheaders())
-def login(port, u, pw):
-    c, d, h = req(port, "POST", "/api/login", {"username": u, "password": pw}); return c, (json.loads(d) if c == 200 else {}), h
+def login(port, u, pw, otp=False):
+    body = {"username": u, "password": pw}
+    if otp: body["otp"] = FACT.code(u)   # contraseña Y código TOTP sintético: MFA intacta
+    c, d, h = req(port, "POST", "/api/login", body); return c, (json.loads(d) if c == 200 else {}), h
 tmp = tempfile.mkdtemp(); p, port = arrancar(tmp)
 c, d, h = req(port, "GET", "/healthz", host="cualquiera.interno"); check("/healthz responde 200 sin datos (comprobación de salud del proveedor)", c == 200 and json.loads(d) == {"ok": True})
 check("Host distinto del público → 403 (anti DNS rebinding)", req(port, "GET", "/api/status", host="evil.example.org")[0] == 403)
 check("sin HTTPS en el proxy (X-Forwarded-Proto=http) → 403", req(port, "GET", "/api/status", proto="http")[0] == 403)
 check("Origin ajeno → 403", req(port, "POST", "/api/login", {"username": "admin", "password": ADMINPW}, origin="https://evil.example.org")[0] == 403)
 check("sin sesión: API → 401 (nada público sin autenticación)", req(port, "GET", "/api/v07/expediente?product=PRD-ACTIVCORE-V2")[0] == 401 and req(port, "GET", "/api/v06/home")[0] == 401)
-c, ses, h = login(port, "admin", ADMINPW); ck = h.get("Set-Cookie", "")
+c, ses, h = login(port, "admin", ADMINPW, otp=True); ck = h.get("Set-Cookie", "")
 check("admin entra con la contraseña de la variable secreta", c == 200 and ses.get("role") == "admin")
 check("cookie HttpOnly + Secure + SameSite=Strict y cabecera HSTS", all(x in ck for x in ("HttpOnly", "Secure", "SameSite=Strict")) and "max-age" in h.get("Strict-Transport-Security", ""))
 check("contraseña incorrecta rechazada", login(port, "admin", "incorrecta-123456")[0] in (401, 403))
-c, ss, h2 = login(port, "sergio", SERGPW); check("Sergio (sembrado por variable secreta) entra con rol approver", c == 200 and ss.get("role") == "approver")
+c, ss, h2 = login(port, "sergio", SERGPW, otp=True); check("Sergio (sembrado por variable secreta) entra con rol approver", c == 200 and ss.get("role") == "approver")
 check("usuario con contraseña corta NO se crea", login(port, "corto", "corta")[0] != 200)
 check("nunca se crean administradores por la vía de siembra", login(port, "jefe", "UnaClaveLargaDeJefe-1")[0] != 200)
 cs = h2["Set-Cookie"].split(";")[0]
@@ -52,9 +55,9 @@ sys.path.insert(0, ROOT); from backend import respaldo100 as RB
 check("el respaldo automático verifica íntegro", any(RB.verificar(os.path.join(bk, f))["ok"] for f in fs if f.endswith(".db")))
 p.terminate(); out = p.communicate(timeout=10)[0]
 check("los logs no contienen contraseñas ni cookies", ADMINPW not in out and SERGPW not in out and "apisid" not in out and "UnaClave" not in out)
-check("los logs registran accesos (diagnóstico) y el usuario sembrado", "usuarios creados desde variables secretas: sergio" in out and "GET /healthz" in out)
-p, port = arrancar(tmp); c, ses2, _ = login(port, "sergio", SERGPW)
-c3, ss3, h3 = login(port, "sergio", SERGPW); cs3 = h3["Set-Cookie"].split(";")[0]; c4, d4, _ = req(port, "GET", "/api/v06/tasks?product=PRD-ACTIVCORE-V2", cookie=cs3)
+check("los logs registran accesos (diagnóstico) y el usuario sembrado", "usuarios creados desde variables secretas: sergio" in out and '"event": "http.request"' in out and "/healthz" not in out)
+p, port = arrancar(tmp)
+c3, ss3, h3 = login(port, "sergio", SERGPW, otp=True); cs3 = h3["Set-Cookie"].split(";")[0]; c4, d4, _ = req(port, "GET", "/api/v06/tasks?product=PRD-ACTIVCORE-V2", cookie=cs3)
 check("tras reiniciar el proceso: usuarios y tareas persisten en el disco", c3 == 200 and c4 == 200 and len(json.loads(d4)["tasks"]) >= 1)
 p.terminate(); p.communicate(timeout=10)
 e = subprocess.run([sys.executable, "server.py"], cwd=ROOT, env={k: v for k, v in os.environ.items() if not k.startswith("AMAZON_PRO")} | {"AMAZON_PRO_PUBLIC_HOST": H, "AMAZON_PRO_DB": os.path.join(tmp, "x.db")}, capture_output=True, text=True, timeout=20)

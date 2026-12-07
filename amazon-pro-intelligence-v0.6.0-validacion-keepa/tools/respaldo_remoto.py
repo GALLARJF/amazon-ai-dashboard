@@ -8,11 +8,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from backend import respaldo100 as RB
 
 class Sesion:
-    def __init__(self, base, usuario, password, ca=None):
+    def __init__(self, base, usuario, password, ca=None, otp=None):
         if not base.startswith("https://"): raise SystemExit("la URL debe ser https://")
         self.base = base.rstrip("/"); ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), urllib.request.HTTPSHandler(context=ctx))
-        c, d, _ = self.pedir("POST", "/api/login", {"username": usuario, "password": password})
+        login = {"username": usuario, "password": password}
+        if otp: login["otp"] = otp
+        c, d, _ = self.pedir("POST", "/api/login", login)
         if c != 200: raise SystemExit("inicio de sesión rechazado (%s)" % c)
         self.csrf = json.loads(d)["csrf"]
     def pedir(self, m, path, body=None):
@@ -39,5 +41,5 @@ def subir(s, archivo):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("accion", choices=["descargar", "subir"]); a.add_argument("url"); a.add_argument("--usuario", default="admin"); a.add_argument("--carpeta", default="respaldos"); a.add_argument("--archivo"); a.add_argument("--ca")
-    x = a.parse_args(); pw = os.environ.get("AMAZON_PRO_PASSWORD") or getpass.getpass("Contraseña de %s: " % x.usuario); s = Sesion(x.url, x.usuario, pw, x.ca)
+    x = a.parse_args(); pw = os.environ.get("AMAZON_PRO_PASSWORD") or getpass.getpass("Contraseña de %s: " % x.usuario); otp = os.environ.get("AMAZON_PRO_OTP") or getpass.getpass("Código TOTP de %s (vacío si el servicio no exige MFA): " % x.usuario) or None; s = Sesion(x.url, x.usuario, pw, x.ca, otp)
     print(json.dumps(descargar(s, x.carpeta) if x.accion == "descargar" else subir(s, x.archivo), indent=1, ensure_ascii=False))

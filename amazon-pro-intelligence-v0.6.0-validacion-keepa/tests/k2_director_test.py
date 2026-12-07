@@ -1,6 +1,7 @@
 """K2 · Director Amazon IA: respuestas deterministas por intención sobre los 20 ASIN importados. SIN red, SIN IA, SIN Keepa de pago (guardia de red + Keepa desactivado)."""
 import http.client, json, os, re, socket, sys, tempfile, threading
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "tests"))
+import cloud_fixtures as CF
 _real = socket.socket.connect
 def _guard(self, addr, *a, **k):
     if isinstance(addr, tuple) and addr and addr[0] not in ("127.0.0.1", "localhost", "::1"): raise OSError("RED BLOQUEADA")
@@ -86,9 +87,9 @@ check("0 llamadas Keepa tras reinicio", not KCALLS)
 import subprocess, time
 def libre():
     x = socket.socket(); x.bind(("127.0.0.1", 0)); q = x.getsockname()[1]; x.close(); return q
-cp = libre(); H = "demo.example.com"; cdb = os.path.join(tempfile.mkdtemp(), "c.db")
+CF_FACTORS = CF.Factors("admin"); cp = libre(); H = "demo.example.com"; cdb = os.path.join(tempfile.mkdtemp(), "c.db")
 env = {k: v for k, v in os.environ.items() if not k.startswith(("AMAZON_PRO", "KEEPA", "OPENAI"))}
-env.update(AMAZON_PRO_PUBLIC_HOST=H, AMAZON_PRO_DB=cdb, AMAZON_PRO_BACKUP_DIR=os.path.join(tempfile.mkdtemp(), "b"), AMAZON_PRO_ADMIN_PASSWORD="Admin-clave-larga-1", AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", AMAZON_PRO_AI_ENABLE="0", PORT=str(cp))
+env.update(AMAZON_PRO_PUBLIC_HOST=H, AMAZON_PRO_DB=cdb, AMAZON_PRO_BACKUP_DIR=os.path.join(tempfile.mkdtemp(), "b"), AMAZON_PRO_ADMIN_PASSWORD=CF.ADMIN_PW, AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", AMAZON_PRO_AI_ENABLE="0", PORT=str(cp), **CF_FACTORS.env())
 proc = subprocess.Popen([sys.executable, "server.py"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 def creq(m, p, b=None, ck=None, csrf=""):
     h = {"Host": H, "X-Forwarded-Proto": "https", "Origin": "https://" + H, "Content-Type": "application/json"}
@@ -99,11 +100,11 @@ for _ in range(100):
     except OSError: time.sleep(0.1)
 def _evil():
     c = http.client.HTTPConnection("127.0.0.1", cp, timeout=10); c.request("POST", "/api/eu/director", "{}", {"Host": "evil.example", "X-Forwarded-Proto": "https", "Origin": "https://evil.example", "Content-Type": "application/json"}); r = c.getresponse(); r.read(); return r.status
-st, lj, hd = creq("POST", "/api/login", {"username": "admin", "password": "Admin-clave-larga-1"}); ck = hd["Set-Cookie"].split("apisid=")[1].split(";")[0]; cs = lj["csrf"]
+st, lj, hd = creq("POST", "/api/login", {"username": "admin", "password": CF.ADMIN_PW, "otp": CF_FACTORS.code("admin")}); ck = hd["Set-Cookie"].split("apisid=")[1].split(";")[0]; cs = lj["csrf"]
 st1, imp2, _ = creq("POST", "/api/keepa/importar-evidencia", {"product": PID}, ck, cs)
 st2, jc2, _ = creq("POST", "/api/eu/director", {"product": PID, "question": CHIPS[4], "use_ai": True}, ck, cs)
 check("RENDER (proceso cloud, HTTPS simulado): importar 20 ASIN y responder competidores con Keepa/IA apagados", st == 200 and "Secure" in hd["Set-Cookie"] and st1 == 200 and imp2["importados"] == 20 and "20 ASIN analizados" in jc2["answer"] and jc2["ai"]["mode"] == "SIN_IA")
 check("RENDER: Host ajeno sigue rechazado (403) y /healthz responde", creq("GET", "/healthz")[0] == 200 and _evil() == 403)
 proc.terminate(); out = proc.communicate(timeout=10)[0]
-check("RENDER: logs sin contraseñas ni cookies", "Admin-clave-larga-1" not in out and ck not in out)
+check("RENDER: logs sin contraseñas ni cookies", CF.ADMIN_PW not in out and ck not in out)
 print("%d/%d OK" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)

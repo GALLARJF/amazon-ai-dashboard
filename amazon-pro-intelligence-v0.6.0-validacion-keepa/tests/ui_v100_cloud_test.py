@@ -3,10 +3,11 @@ Usuario Sergio (sembrado por variable secreta), 5 secciones a 390/820/1600 px, f
 import glob, http.client, http.server, os, re, socket, ssl, subprocess, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import _nav_shim  # Fase 4: navegación nueva (sin ?legacy=1)
+import cloud_fixtures as CF   # contraseñas y TOTP SINTÉTICOS que cumplen la política cloud
 from playwright.sync_api import sync_playwright
 R = []
 def check(n, c): R.append(bool(c)); print(("OK   " if c else "FAIL ") + n)
-H = "demo.example.com"; SERGPW = "ClaveSergioDePrueba-456"; tmp = tempfile.mkdtemp(); OUT = os.path.join(ROOT, "CAPTURAS_UI")
+H = "demo.example.com"; SERGPW = CF.SERGIO_PW; FACT = CF.Factors("admin", "sergio"); tmp = tempfile.mkdtemp(); OUT = os.path.join(ROOT, "CAPTURAS_UI")
 for f in glob.glob(os.path.join(OUT, "7[0-9]_cloud_*.png")): os.remove(f)
 def libre():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
@@ -43,7 +44,7 @@ ps = _S(("127.0.0.1", pp), Proxy)
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(tmp + "/c.pem", tmp + "/k.pem"); ps.socket = ctx.wrap_socket(ps.socket, server_side=True, do_handshake_on_connect=False); threading.Thread(target=ps.serve_forever, daemon=True).start()
 def arrancar():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("AMAZON_PRO", "KEEPA", "OPENAI"))}
-    env.update(AMAZON_PRO_PUBLIC_HOST=H, AMAZON_PRO_DB=tmp + "/s.db", AMAZON_PRO_BACKUP_DIR=tmp + "/bk", AMAZON_PRO_ADMIN_PASSWORD="ClaveAdminDePrueba-123", AMAZON_PRO_SEED_USERS="sergio:approver", AMAZON_PRO_PASSWORD_SERGIO=SERGPW, AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", PORT=str(BPORT[0]))
+    env.update(AMAZON_PRO_PUBLIC_HOST=H, AMAZON_PRO_DB=tmp + "/s.db", AMAZON_PRO_BACKUP_DIR=tmp + "/bk", AMAZON_PRO_ADMIN_PASSWORD=CF.ADMIN_PW, **FACT.env(), AMAZON_PRO_SEED_USERS="sergio:approver", AMAZON_PRO_PASSWORD_SERGIO=SERGPW, AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", PORT=str(BPORT[0]))
     p = subprocess.Popen([sys.executable, "server.py"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for _ in range(100):
         try: c = http.client.HTTPConnection("127.0.0.1", BPORT[0], timeout=2); c.request("GET", "/healthz"); c.getresponse().read(); return p
@@ -57,15 +58,17 @@ def sesion(b, w, h):
     pg.on("request", lambda r: not r.url.startswith((f"https://127.0.0.1:{pp}/", "data:", "blob:")) and ext.append(r.url))
     pg.goto(URL); pg.wait_for_selector("#tabs"); return ctx, pg, errs, ext
 def entrar(pg):
-    pg.click("#lgOpen"); pg.fill("#lgU", "sergio"); pg.fill("#lgP", SERGPW); pg.click("#lgGo"); pg.wait_for_selector(".sessu")
+    pg.click("#lgOpen"); pg.fill("#lgU", "sergio"); pg.fill("#lgP", SERGPW); pg.fill("#lgOtp", FACT.code("sergio")); pg.click("#lgGo"); pg.wait_for_selector(".sessu")
 with sync_playwright() as p:
     b = p.chromium.launch(args=["--no-proxy-server"])
     for w, h, nm in ((390, 844, "movil"), (820, 1180, "tableta"), (1600, 900, "escritorio")):
         ctx, pg, errs, ext = sesion(b, w, h)
         check("[%s] la página llega por HTTPS (TLS terminado en el proxy)" % nm, pg.url.startswith("https://127.0.0.1:%d/" % pp))
-        pg.click("#lgOpen"); pg.fill("#lgU", "sergio"); pg.fill("#lgP", "contraseña-incorrecta-1"); pg.click("#lgGo"); pg.wait_for_timeout(800)
-        check("[%s] contraseña incorrecta: no entra (estado de error visible)" % nm, pg.locator(".sessu").count() == 0)
-        pg.fill("#lgP", SERGPW); pg.click("#lgGo"); pg.wait_for_selector(".sessu", timeout=8000)
+        pg.click("#lgOpen"); pg.fill("#lgU", "sergio")
+        if nm == "movil":   # el limitador de intentos fallidos (429) se mantiene intacto: un solo fallo deliberado, no uno por viewport
+            pg.fill("#lgP", "contraseña-incorrecta-1"); pg.click("#lgGo"); pg.wait_for_timeout(800)
+            check("[%s] contraseña incorrecta: no entra (estado de error visible)" % nm, pg.locator(".sessu").count() == 0)
+        pg.fill("#lgP", SERGPW); pg.fill("#lgOtp", FACT.code("sergio")); pg.click("#lgGo"); pg.wait_for_selector(".sessu", timeout=8000)
         check("[%s] Sergio inicia sesión y ve su usuario y rol" % nm, "sergio" in pg.inner_text(".sessu") and "approver" in pg.inner_text(".sessu"))
         cks = ctx.cookies(); check("[%s] cookie de sesión Secure + HttpOnly + SameSite=Strict" % nm, any(c["name"] == "apisid" and c["secure"] and c["httpOnly"] and c["sameSite"] == "Strict" for c in cks))
         for k, t in SECC:
@@ -97,5 +100,5 @@ with sync_playwright() as p:
     check("sin sesión, la API devuelve 401 (nada accesible sin autenticar)", "sesión requerida" in anon.inner_text("body"))
     b.close()
 srv.terminate(); out = srv.communicate(timeout=10)[0]; ps.shutdown()
-check("los logs del servidor no contienen la contraseña", SERGPW not in out and "ClaveAdmin" not in out)
+check("los logs del servidor no contienen la contraseña", SERGPW not in out and CF.ADMIN_PW not in out)
 print("%d/%d OK" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)
