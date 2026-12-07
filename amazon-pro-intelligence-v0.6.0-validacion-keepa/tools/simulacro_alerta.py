@@ -13,12 +13,13 @@ from backend import security_monitor as mon
 
 def run(argv, environ=None, smtp_factory=None, out=print):
     env = os.environ if environ is None else environ
+    reason = mon.send_forbidden_reason(env)   # first of all, whatever else is (in)complete or contradictory
+    if reason:
+        raise SystemExit(f"rechazado: el simulacro no se ejecuta en entornos {reason}")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--to", required=True, help="un único destinatario configurado en AMAZON_PRO_ALERT_TO_n")
     parser.add_argument("--confirmar-envio", action="store_true", help="sin esta opción no se envía nada")
     args = parser.parse_args(argv)
-    if env.get("AMAZON_PRO_STAGING") not in (None, "", "0"):
-        raise SystemExit("rechazado: el simulacro no se ejecuta en STAGING")
     env = dict(env, AMAZON_PRO_ALERT_MODE="smtp")
     try:
         config = mon.smtp_config(env)

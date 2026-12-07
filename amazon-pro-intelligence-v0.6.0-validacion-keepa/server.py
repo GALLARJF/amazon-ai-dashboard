@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 HOST = os.environ.get("AMAZON_PRO_BIND", "127.0.0.1")   # V1.0 cloud: 0.0.0.0 detrás del proxy HTTPS del proveedor
 PUBLIC_HOST = (os.environ.get("AMAZON_PRO_PUBLIC_HOST") or os.environ.get("RENDER_EXTERNAL_HOSTNAME") or "").strip().lower()   # p. ej. mi-app.onrender.com (sin esquema)
 CLOUD = bool(PUBLIC_HOST)
-STAGING = os.environ.get("AMAZON_PRO_STAGING") == "1"   # entorno de auditoría: datos sintéticos, SOLO LECTURA, sin servicios de pago
+STAGING = MON.staging_declared()   # entorno de auditoría: datos sintéticos, SOLO LECTURA, sin servicios de pago
 STAGING_LABEL = "STAGING · DATOS SINTÉTICOS · NO USAR PARA DECISIONES REALES"
 FORBIDDEN_ENV = ("KEEPA_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "AMAZON_PRO_AI_API_KEY",
                  "AMAZON_PRO_SPAPI_CLIENT_ID", "AMAZON_PRO_SPAPI_CLIENT_SECRET", "AMAZON_PRO_SPAPI_REFRESH_TOKEN",
@@ -430,8 +430,9 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "solo administrador"}, 403)
             with st.lock:
                 failures = MON.channel_failures(st.db)
+                health = MON.channel_health(st.db)
             st.audit(None, session["username"], "security.channel_failures.view", {})
-            return self._json({"failures": failures})
+            return self._json({"failures": failures, "health": health})
         if path.startswith(("/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")):
             s = self._sess()
             if not s:
@@ -980,8 +981,14 @@ def backup_loop(db_path, every_h=24, keep=7):
 
 def monitor_loop(store, sender, max_backup_age):
     started = time.time()
+    last_health = 0.0
     while True:
         try:
+            with store.lock:
+                health = MON.channel_health(store.db)
+            if time.time() - last_health >= (3600 if health["ok"] else 300):
+                last_health = time.time()
+                print(json.dumps({"event": "security.channel_health", **health}), flush=True)
             cutoff = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - max_backup_age))
             with store.lock:
                 latest = store.db.execute("SELECT MAX(ts) FROM audit WHERE action='backup.ok'").fetchone()[0]
@@ -1064,13 +1071,7 @@ if __name__ == "__main__":
         if srv.rotated_users: print("contraseñas rotadas para:", ", ".join(srv.rotated_users), "(quita AMAZON_PRO_ROTATE cuando termines)", flush=True)
         _dbp_ = os.environ.get("AMAZON_PRO_DB") or os.path.join(ROOT, "data", "amazon_pro.db")
         backup_hours = float(os.environ.get("AMAZON_PRO_BACKUP_HOURS") or 24)
-        try:
-            sender = MON.sender_for(staging=STAGING)
-        except MON.ConfigError:
-            sender = None
-            print('{"event":"security.config_invalid"}', flush=True)
-            with APP["store"].lock, APP["store"].db:
-                MON.record_channel_failure(APP["store"].db, 0, 0, 0, "config_invalid", final=True)
+        sender = MON.start_sender(APP["store"], staging=STAGING)
         threading.Thread(target=backup_loop, args=(_dbp_, backup_hours), daemon=True).start()
         threading.Thread(target=monitor_loop, args=(APP["store"], sender, (backup_hours + 1) * 3600), daemon=True).start()
     if not os.environ.get("AMAZON_PRO_ADMIN_TOKEN") and not CLOUD:

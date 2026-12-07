@@ -64,8 +64,8 @@ class Access(unittest.TestCase):
     def test_admin_sees_persisted_failures_without_secrets(self):
         status, body = self.call(self.admin[0], "GET", "/api/security/channel-failures")
         data = json.loads(body)["failures"]
-        self.assertEqual(status, 200); self.assertEqual(data[0]["kind"], "SMTPAuthenticationError")
-        self.assertEqual(data[0]["final"], 1)
+        self.assertEqual(status, 200); self.assertIn("SMTPAuthenticationError", [f["kind"] for f in data])
+        self.assertIn(1, [f["final"] for f in data])
         self.assertNotIn("password", body.decode().lower())
 
     def test_viewer_cannot_change_recipients_or_trigger_alerts(self):
@@ -83,6 +83,23 @@ class Access(unittest.TestCase):
         with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as handle:
             source = handle.read()
         self.assertNotIn("/api/security/recipients", source)
+
+    def test_invalid_smtp_config_is_visible_to_admin_only(self):
+        import contextlib, io
+        bad = {"AMAZON_PRO_ALERT_MODE": "smtp", "AMAZON_PRO_ALERT_FROM": "a@example.test",
+               "AMAZON_PRO_ALERT_TO_1": "x@example.test", "AMAZON_PRO_ALERT_TO_2": "x@example.test",
+               "AMAZON_PRO_ALERT_TO_3": "y@example.test", "AMAZON_PRO_ALERT_SMTP_HOST": "127.0.0.1",
+               "AMAZON_PRO_ALERT_SMTP_USER": "u", "AMAZON_PRO_ALERT_SMTP_PASSWORD": "secreto-no-visible"}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(mon.start_sender(self.store, staging=False, environ=bad))
+        status, body = self.call(self.admin[0], "GET", "/api/security/channel-failures")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertIn("config_invalid:duplicate_recipients", [f["kind"] for f in data["failures"]])
+        self.assertFalse(data["health"]["ok"]); self.assertGreaterEqual(data["health"]["config_invalid_24h"], 1)
+        self.assertNotIn("secreto-no-visible", body.decode())
+        self.assertEqual(self.call(self.viewer[0], "GET", "/api/security/channel-failures")[0], 403)
+        self.assertEqual(self.call(self.anon(), "GET", "/api/security/channel-failures")[0], 401)
 
     def test_zz_no_external_connections(self):
         self.assertEqual(EXTERNAL, [])

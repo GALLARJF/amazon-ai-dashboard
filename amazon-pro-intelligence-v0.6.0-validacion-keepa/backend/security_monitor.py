@@ -90,7 +90,39 @@ def drain(store, sender, *, clock=time.time):
 
 
 class ConfigError(ValueError):
-    """Invalid SMTP alert configuration. The message never contains configuration values."""
+    """Invalid SMTP alert configuration. Only a fixed code is kept, never configuration values."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+HOSTED_MARKERS = ("AMAZON_PRO_PUBLIC_HOST", "RENDER_EXTERNAL_HOSTNAME", "RENDER", "RENDER_SERVICE_ID",
+                  "RENDER_SERVICE_NAME", "RENDER_EXTERNAL_URL")
+
+
+def staging_declared(environ=None):
+    """The ONE criterion the server uses to know it runs as STAGING."""
+    env = os.environ if environ is None else environ
+    return env.get("AMAZON_PRO_STAGING") == "1"
+
+
+def send_forbidden_reason(environ=None):
+    """Why a manual real send must be refused here, or None on an operator workstation.
+
+    Deliberately stricter than the server: any STAGING value other than empty/"0", any hosting marker
+    (even with STAGING unset or "0") and any host name that mentions staging all refuse.
+    """
+    env = os.environ if environ is None else environ
+    flag = (env.get("AMAZON_PRO_STAGING") or "").strip().lower()
+    if staging_declared(env) or flag not in ("", "0"):
+        return "staging"
+    names = " ".join(str(env.get(k) or "") for k in HOSTED_MARKERS if k != "RENDER").lower()
+    if "staging" in names:
+        return "staging"
+    if any(env.get(k) for k in HOSTED_MARKERS):
+        return "hosted"
+    return None
 
 
 def record_channel_failure(db, alert_id, slot, attempt, kind, *, final=False, at=None):
@@ -103,6 +135,30 @@ def channel_failures(db, limit=50):
     rows = db.execute("""SELECT id,created,alert_id,slot,attempt,kind,final FROM security_channel_failures
                          ORDER BY id DESC LIMIT ?""", (int(limit),)).fetchall()
     return [dict(row) for row in rows]
+
+
+def channel_health(db, *, at=None, window=86400):
+    """Counters read only from SQLite, so the channel can be supervised without e-mail."""
+    now = time.time() if at is None else at
+    failed = db.execute("SELECT COUNT(*) FROM security_delivery WHERE state='failed'").fetchone()[0]
+    retry = db.execute("SELECT COUNT(*) FROM security_delivery WHERE state IN ('pending','retry')").fetchone()[0]
+    invalid = db.execute("SELECT COUNT(*) FROM security_channel_failures WHERE kind LIKE 'config_invalid%' AND created>?",
+                         (now - window,)).fetchone()[0]
+    last = db.execute("SELECT MAX(created) FROM security_channel_failures").fetchone()[0]
+    return {"ok": failed == 0 and invalid == 0, "failed_deliveries": failed, "pending_deliveries": retry,
+            "config_invalid_24h": invalid, "last_failure": last}
+
+
+def start_sender(store, *, staging, environ=None, smtp_factory=None):
+    """Build the sender at start-up. An invalid configuration never stops the service: it is
+    persisted for the administrator, logged as a fixed event and the channel stays off."""
+    try:
+        return sender_for(staging=staging, environ=environ, smtp_factory=smtp_factory)
+    except ConfigError as error:
+        with store.lock, store.db:
+            record_channel_failure(store.db, 0, 0, 0, "config_invalid:" + error.code, final=True)
+        print(json.dumps({"event": "security.config_invalid", "code": error.code}), flush=True)
+        return None
 
 
 def _valid_address(value):
@@ -118,18 +174,18 @@ def smtp_config(environ=None):
     sender = env.get("AMAZON_PRO_ALERT_FROM", "")
     recipients = tuple(env.get(f"AMAZON_PRO_ALERT_TO_{slot}", "") for slot in (1, 2, 3))
     if not all(_valid_address(a) for a in (sender, *recipients)):
-        raise ConfigError("direcciones de alerta ausentes o inválidas")
+        raise ConfigError("addresses")
     if len(set(recipients)) != 3:
-        raise ConfigError("los tres destinatarios deben ser distintos")
+        raise ConfigError("duplicate_recipients")
     host, user, password = (env.get(f"AMAZON_PRO_ALERT_SMTP_{k}", "") for k in ("HOST", "USER", "PASSWORD"))
     if not all((host, user, password)) or any(c in host + user for c in "\r\n /"):
-        raise ConfigError("configuración SMTP incompleta o inválida")
+        raise ConfigError("smtp_incomplete")
     try:
         port = int(env.get("AMAZON_PRO_ALERT_SMTP_PORT") or 465)
     except ValueError:
-        raise ConfigError("puerto SMTP inválido") from None
+        raise ConfigError("port") from None
     if not 1 <= port <= 65535:
-        raise ConfigError("puerto SMTP inválido")
+        raise ConfigError("port")
     return {"sender": sender, "recipients": recipients, "host": host, "user": user,
             "password": password, "port": port}
 

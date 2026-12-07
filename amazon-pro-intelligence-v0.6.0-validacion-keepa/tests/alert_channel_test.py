@@ -202,6 +202,72 @@ class AlertChannel(unittest.TestCase):
             sender({"alert_id": 1, "slot": 1, "rule": "r", "severity": "warning"})
         self.assertEqual(bad.messages, [])
 
+    def test_drill_refuses_staging_or_hosted_whatever_the_rest_of_the_environment(self):
+        valid = env(self.smtp.port)
+        cases = {
+            "staging+config válida": dict(valid, AMAZON_PRO_STAGING="1"),
+            "staging+sin config": {"AMAZON_PRO_STAGING": "1"},
+            "staging+config incompleta": {"AMAZON_PRO_STAGING": "1", "AMAZON_PRO_ALERT_FROM": "a@example.test"},
+            "staging+modo apagado": {"AMAZON_PRO_STAGING": "1", "AMAZON_PRO_ALERT_MODE": "off"},
+            "staging con otro valor": dict(valid, AMAZON_PRO_STAGING="true"),
+            "staging=0 pero host público": dict(valid, AMAZON_PRO_STAGING="0", AMAZON_PRO_PUBLIC_HOST="x.onrender.com"),
+            "sin staging pero Render": dict(valid, RENDER_EXTERNAL_HOSTNAME="algo.onrender.com"),
+            "sin staging pero RENDER": dict(valid, RENDER="true"),
+            "nombre de host staging": dict(valid, AMAZON_PRO_PUBLIC_HOST="amazon-pro-intelligence-staging-7cna.onrender.com"),
+        }
+        for name, environ in cases.items():
+            for argv in (["--to", "uno@example.test", "--confirmar-envio"], ["--to", "uno@example.test"], []):
+                with self.assertRaises(SystemExit, msg=name) as ctx:
+                    drill.run(argv, environ=environ, smtp_factory=plain, out=lambda *_: None)
+                self.assertIn("rechazado", str(ctx.exception), name)
+        self.assertEqual(self.smtp.connections, 0)
+        self.assertIsNone(mon.send_forbidden_reason({}))
+        self.assertIsNone(mon.send_forbidden_reason({"AMAZON_PRO_STAGING": "0"}))
+
+    def test_one_staging_criterion_shared_by_server_and_tool(self):
+        self.assertTrue(mon.staging_declared({"AMAZON_PRO_STAGING": "1"}))
+        for value in ("0", "", "true", "yes", None):
+            environ = {} if value is None else {"AMAZON_PRO_STAGING": value}
+            self.assertFalse(mon.staging_declared(environ))
+        with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertIn("STAGING = MON.staging_declared()", source)
+        self.assertNotIn('os.environ.get("AMAZON_PRO_STAGING") == "1"', source)
+
+    def test_invalid_config_is_persisted_and_service_keeps_running(self):
+        import io, contextlib, json as _json
+        store = self.store()
+        bad = env(self.smtp.port, AMAZON_PRO_ALERT_TO_3="uno@example.test", AMAZON_PRO_ALERT_SMTP_PASSWORD="clave-de-prueba")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertIsNone(mon.start_sender(store, staging=False, environ=bad))
+        event = _json.loads(out.getvalue().strip().splitlines()[-1])
+        self.assertEqual(event, {"event": "security.config_invalid", "code": "duplicate_recipients"})
+        self.assertNotIn("clave-de-prueba", out.getvalue())
+        reopened = Store(os.path.join(self.tmp, "a.db")); self.addCleanup(reopened.db.close)
+        rows = mon.channel_failures(reopened.db)
+        self.assertEqual([(r["kind"], r["final"]) for r in rows], [("config_invalid:duplicate_recipients", 1)])
+        health = mon.channel_health(reopened.db)
+        self.assertFalse(health["ok"]); self.assertEqual(health["config_invalid_24h"], 1)
+        self.assertEqual(self.smtp.connections, 0)
+
+    def test_disabled_or_staging_does_not_register_config_failures(self):
+        store = self.store()
+        self.assertIsNone(mon.start_sender(store, staging=False, environ={}))
+        self.assertIsNone(mon.start_sender(store, staging=False, environ={"AMAZON_PRO_ALERT_MODE": "off"}))
+        sender = mon.start_sender(store, staging=True, environ=env(1, AMAZON_PRO_ALERT_TO_3="uno@example.test"))
+        self.assertEqual(sender({"alert_id": 1, "slot": 1, "rule": "r", "severity": "warning"}), "simulated")
+        self.assertEqual(mon.channel_failures(store.db), [])
+        self.assertTrue(mon.channel_health(store.db)["ok"])
+
+    def test_health_reflects_failed_deliveries(self):
+        store = self.store()
+        for _ in range(12): store.audit(None, "system", "backup.fail", {})
+        def broken(row): raise OSError("x")
+        for i in range(6): mon.drain(store, broken, clock=lambda i=i: 3_000_000.0 + i * 3000)
+        health = mon.channel_health(store.db, at=3_000_000.0)
+        self.assertFalse(health["ok"]); self.assertEqual(health["failed_deliveries"], 3)
+
     def test_zz_no_external_connections(self):
         self.assertEqual(EXTERNAL, [])
 
