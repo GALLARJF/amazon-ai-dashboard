@@ -39,7 +39,7 @@ for base, f in (("/api/v06/", "backend/api6.py"), ("/api/v07/", "backend/api7.py
     POST |= {base + x for x in re.findall(r'p == "([a-z0-9/_\-]+)"', open(os.path.join(ROOT, f), encoding="utf-8").read())}
 POST |= {"/api/ruta-inventada", "/api/k4/consejero/investigar", "/api/k4/consejero/limites", "/api/k4/consejero/reanudar", "/api/connectors/test", "/api/v07/respaldo/subir", "/api/ai/reconcile", "/api/catalog/product", "/api/eu/director", "/api/discovery/run", "/api/keepa/fetch", "/api/v06/decide", "/api/v06/run", "/api/v06/kill", "/api/v06/order"}
 POST -= {"/api/login", "/api/logout"}
-before = {t: st.db.execute(f"SELECT COUNT(*) n FROM {t}").fetchone()["n"] for t in [r["name"] for r in st.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")] if t not in ("sessions", "audit", "audit_log")}
+before = {t: st.db.execute(f"SELECT COUNT(*) n FROM {t}").fetchone()["n"] for t in [r["name"] for r in st.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")] if t not in ("sessions", "audit", "audit_log", "security_alerts", "security_delivery", "security_channel_failures")}
 bad = []
 for p in sorted(POST):
     for csrf in (vcsrf, "", "falso" * 8):
