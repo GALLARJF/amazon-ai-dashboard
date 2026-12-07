@@ -3,6 +3,7 @@ Aislamiento: TODA lectura/escritura de datos de negocio exige account_id y se fi
 Sin secretos: contraseñas con scrypt+sal; sesiones guardadas como hash SHA-256 del token."""
 import hashlib, hmac, json, os, secrets, sqlite3, threading, time
 from . import auth_policy as AUTH
+from . import security_monitor as MON
 
 KINDS = {"brand", "product", "dossier", "dataset", "evidence", "task", "ai_run", "query", "approval", "news", "cost_doc", "plan", "bench7_run"}
 ROLES = {"viewer": 0, "analyst": 1, "approver": 2, "admin": 3}   # viewer: SOLO LECTURA (lee como admin; nunca escribe)
@@ -46,6 +47,7 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        self.db.executescript(MON.SCHEMA)
         if self.require_mfa:
             self.db.execute("INSERT OR IGNORE INTO auth_settings VALUES('managed_mfa')")
         # una reserva «reserved» que sobrevive a un reinicio = proceso caído en mitad de una llamada → consumo INCIERTO (se sigue cobrando el peor caso)
@@ -338,7 +340,11 @@ class Store:
             ts = now()
             body = canon({"ts": ts, "account": account_id, "actor": actor, "action": action, "detail": detail})
             h = hashlib.sha256((prev + body).encode()).hexdigest()
-            self.db.execute("INSERT INTO audit(ts,account_id,actor,action,detail,prev_hash,hash) VALUES(?,?,?,?,?,?,?)", (ts, account_id, actor, action, canon(detail), prev, h)); self.db.commit()
+            self.db.execute("INSERT INTO audit(ts,account_id,actor,action,detail,prev_hash,hash) VALUES(?,?,?,?,?,?,?)", (ts, account_id, actor, action, canon(detail), prev, h))
+            alert = MON.register(self.db, action, time.time()) if action in MON.RULES else None
+            self.db.commit()
+        if alert:
+            print(json.dumps(alert), flush=True)
 
     def ai_calls(self, limit=50):
         """Registro MÍNIMO de llamadas de IA (solo estado, duración, tokens, coste estimado, modelo, id de respuesta): lo que se audita en cada llamada."""

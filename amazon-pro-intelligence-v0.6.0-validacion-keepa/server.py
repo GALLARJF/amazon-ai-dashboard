@@ -19,6 +19,7 @@ from backend import bench7 as B7, api_k4 as API4K, api6 as API6, api7 as API7, a
 from backend.director import Director
 from backend.auth_policy import load_factors
 from backend.login_limit import LoginLimit
+from backend import security_monitor as MON
 from backend.store import Store, Forbidden
 from backend import conectores100 as C
 
@@ -124,6 +125,7 @@ def guarded_request(method, url, data=None, headers=None, timeout=15, raw=False)
 
 # ---- Capa de servicio de lectura de Amazon (usa el adaptador; TODA salida pasa por guarded_request) ----
 AMZ = {"sp-api": "spapi", "ads": "ads"}
+CLOUD_SPAPI_READS = frozenset({"participations", "catalog_item", "catalog_search", "finance_transactions"})
 def _amz_transport(url, hdr): return json.loads(guarded_request("GET", url, headers=hdr)[1])
 def _amz_post(url, data, hdr): return json.loads(guarded_request("POST", url, data, hdr)[1])
 def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)[1]
@@ -131,6 +133,8 @@ def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)
 
 def amazon_leer(conn, op, params, max_pages=None):
     """Única función con la que la aplicación lee de Amazon: doble activación (AMAZON_PRO_CONNECTORS + AMAZON_PRO_LIVE_*) y solo operaciones de lectura declaradas."""
+    if CLOUD and conn == "sp-api" and op not in CLOUD_SPAPI_READS:
+        raise Blocked("operación fuera del alcance SP-API cloud")
     svc = C.Conector(AMZ[conn], os.environ)
     return svc.leer(op, params, modo="REAL", habilitado=conn in enabled_connectors(), transport=_amz_transport, post=_amz_post, download=_amz_download, max_pages=max_pages or C.MAX_PAGES_DEFAULT)
 
@@ -380,7 +384,11 @@ class H(BaseHTTPRequestHandler):
         """Lectura de Amazon (SP-API / Ads) SOLO LECTURA: GET interno que usa el adaptador. Sin conector habilitado y con LIVE=1 no hay ninguna salida de red."""
         s = self._sess()
         if not s: return
-        if path == "/api/amazon/ops": return self._json({"solo_lectura": True, "operaciones": C.catalogo_ops(), "escritura": "NO IMPLEMENTADA"})
+        if path == "/api/amazon/ops":
+            ops = C.catalogo_ops()
+            if CLOUD:
+                ops["spapi"] = {name: ops["spapi"][name] for name in sorted(CLOUD_SPAPI_READS)}
+            return self._json({"solo_lectura": True, "operaciones": ops, "escritura": "NO IMPLEMENTADA"})
         if STAGING or (CLOUD and s["role"] != "admin"):
             return self._json({"error": "lectura externa no permitida"}, 403)
         one = lambda k: (q.get(k) or [""])[0]
@@ -404,6 +412,16 @@ class H(BaseHTTPRequestHandler):
 
     def _api_get(self, path, q):
         st = APP["store"]
+        if path == "/api/security/alerts":
+            session = st.session(self._token())
+            if not session:
+                return self._json({"error": "sesión requerida"}, 401)
+            if session["role"] != "admin":
+                return self._json({"error": "solo administrador"}, 403)
+            with st.lock:
+                alerts = MON.summary(st.db)
+            st.audit(None, session["username"], "security.alerts.view", {})
+            return self._json({"deliveries": alerts})
         if path.startswith(("/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")):
             s = self._sess()
             if not s:
@@ -938,6 +956,7 @@ def backup_loop(db_path, every_h=24, keep=7):
     while True:
         try:
             r = RB.respaldar(db_path, d); print("respaldo creado:", os.path.basename(r["fichero"]), r["sha256"][:12], flush=True)
+            APP["store"].audit(None, "system", "backup.ok", {"bytes": r["bytes"]})
             olds = sorted(f for f in os.listdir(d) if f.endswith(".db"))
             for f in olds[:-keep]:
                 for x in (f, f + ".sha256"):
@@ -945,7 +964,26 @@ def backup_loop(db_path, every_h=24, keep=7):
                     except OSError: pass
         except Exception as e:  # noqa: BLE001
             print("respaldo FALLÓ:", type(e).__name__, flush=True)
+            APP["store"].audit(None, "system", "backup.fail", {})
         time.sleep(every_h * 3600)
+
+
+def monitor_loop(store, sender, max_backup_age):
+    started = time.time()
+    while True:
+        try:
+            cutoff = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - max_backup_age))
+            with store.lock:
+                latest = store.db.execute("SELECT MAX(ts) FROM audit WHERE action='backup.ok'").fetchone()[0]
+                already = store.db.execute("SELECT MAX(ts) FROM audit WHERE action='backup.stale'").fetchone()[0]
+                if ((latest and latest <= cutoff and (not already or already < latest))
+                        or (not latest and not already and time.time() - started > max_backup_age)):
+                    store.audit(None, "system", "backup.stale", {})
+            if sender is not None:
+                MON.drain(store, sender)
+        except Exception:
+            print('{"event":"security.monitor_error"}', flush=True)
+        time.sleep(30)
 
 
 def svc_for(pid):
@@ -1015,7 +1053,10 @@ if __name__ == "__main__":
         print("usuarios creados desde variables secretas:", ", ".join(srv.seeded_users) or "ninguno nuevo", flush=True)
         if srv.rotated_users: print("contraseñas rotadas para:", ", ".join(srv.rotated_users), "(quita AMAZON_PRO_ROTATE cuando termines)", flush=True)
         _dbp_ = os.environ.get("AMAZON_PRO_DB") or os.path.join(ROOT, "data", "amazon_pro.db")
-        threading.Thread(target=backup_loop, args=(_dbp_, float(os.environ.get("AMAZON_PRO_BACKUP_HOURS") or 24)), daemon=True).start()
+        backup_hours = float(os.environ.get("AMAZON_PRO_BACKUP_HOURS") or 24)
+        sender = MON.sender_for(staging=STAGING)
+        threading.Thread(target=backup_loop, args=(_dbp_, backup_hours), daemon=True).start()
+        threading.Thread(target=monitor_loop, args=(APP["store"], sender, (backup_hours + 1) * 3600), daemon=True).start()
     if not os.environ.get("AMAZON_PRO_ADMIN_TOKEN") and not CLOUD:
         print("Token de administrador de conectores (solo esta sesión):", STATE["admin_token"])
     if not os.environ.get("AMAZON_PRO_NO_WORKER"):  # trabajador en segundo plano: ejecuta SOLO tareas permitidas (N1/N2); lo demás espera aprobación
