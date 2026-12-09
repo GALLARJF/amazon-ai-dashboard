@@ -93,14 +93,14 @@ try: m = cae(lambda: RR.descargar(Falsa(), d1))
 except OSError as e: m = "OSError"
 finally: os.replace = _rep
 check("fallo al publicar (disco lleno simulado): no quedan parciales ni sidecars", listar(d1) == [], str(listar(d1)))
-d2 = os.path.join(tmp, "e_ctrlc"); _p = RR.purgar_sesiones
-def ctrlc(ruta): raise KeyboardInterrupt()
-RR.purgar_sesiones = ctrlc
+d2 = os.path.join(tmp, "e_ctrlc"); _p = RR.depurar_en_memoria
+def ctrlc(datos): raise KeyboardInterrupt()
+RR.depurar_en_memoria = ctrlc
 try:
     try: RR.descargar(Falsa(), d2); k = False
     except KeyboardInterrupt: k = True
-finally: RR.purgar_sesiones = _p
-check("Ctrl+C durante la depuración: no queda el SQLite en claro con sesiones", k and listar(d2) == [], str(listar(d2)))
+finally: RR.depurar_en_memoria = _p
+check("Ctrl+C durante la depuración: no queda nada en disco", k and listar(d2) in (None, []), str(listar(d2)))
 d3 = os.path.join(tmp, "e_integridad"); _v = RB.verificar; RB.verificar = lambda p: {"ok": False, "motivo": "simulada"}
 try: m = cae(lambda: RR.descargar(Falsa(), d3))
 finally: RB.verificar = _v

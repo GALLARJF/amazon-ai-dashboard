@@ -3,8 +3,8 @@
   python tools/respaldo_remoto.py descargar https://tu-servicio.onrender.com --usuario admin --carpeta respaldos
   python tools/respaldo_remoto.py subir     https://tu-servicio.onrender.com --usuario admin --archivo respaldos/respaldo_XXXX.db
 La contraseña se pide en el terminal (getpass) o se lee de AMAZON_PRO_PASSWORD; nunca se pasa por argumentos ni se imprime. Verifica el certificado TLS (salvo --ca para pruebas).
-El respaldo descargado es SQLite EN CLARO: se guarda con permisos 0600 en una carpeta 0700, SIN la tabla de sesiones (se depura la copia local; la BD del servidor no se toca) y se publica de forma atómica (sin ficheros parciales). Para almacenamiento externo NO lo subas tal cual: cífralo antes con tools/copia_externa.py."""
-import argparse, base64, getpass, hashlib, http.client, http.cookiejar, json, os, sqlite3, ssl, stat, sys, time, urllib.error, urllib.request, uuid, zlib
+El respaldo descargado es SQLite EN CLARO: se guarda con permisos 0600 en una carpeta 0700, SIN la tabla de sesiones (se depura EN MEMORIA antes de escribir: las sesiones nunca llegan al disco; la BD del servidor no se toca). En Windows la carpeta se restringe con icacls (ACL) al usuario actual y SYSTEM y se publica de forma atómica (sin ficheros parciales). Para almacenamiento externo NO lo subas tal cual: cífralo antes con tools/copia_externa.py."""
+import argparse, base64, getpass, hashlib, http.client, http.cookiejar, json, os, re, sqlite3, ssl, stat, subprocess, sys, tempfile, time, urllib.error, urllib.request, uuid, zlib
 from contextlib import closing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from backend import respaldo100 as RB
@@ -25,25 +25,109 @@ class Sesion:
             with self.op.open(rq, timeout=60) as r: return r.status, r.read(), dict(r.headers)
         except urllib.error.HTTPError as e: return e.code, e.read(), dict(e.headers)
 
-def _preparar_carpeta(carpeta):
-    """Carpeta de destino 0700. Si la carpeta final se crea aquí, nace ya con 0700 (mkdir con modo; la umask solo puede restringir). Si ya existía y es accesible a grupo/otros, se rechaza: no se cambian permisos de carpetas ajenas (p. ej. --carpeta .)."""
+# ---------- Windows: ACL de mínimo privilegio (los modos POSIX no se aplican en NTFS) ----------
+SID_SYSTEM, SID_ADMINS = "S-1-5-18", "S-1-5-32-544"
+_ALIAS_SDDL = {"SY": SID_SYSTEM, "BA": SID_ADMINS, "CO": "S-1-3-0", "OW": "S-1-3-4"}   # el resto de alias (WD, BU, AU, IU, NS...) NO son aceptables
+
+def _es_windows(): return os.name == "nt"
+
+def _ejecutar(cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=True)
+
+def sid_actual(ejecutar=None):
+    """SID del usuario que ejecuta el cliente (whoami /user, independiente del idioma)."""
+    try: out = (ejecutar or _ejecutar)(["whoami", "/user", "/fo", "csv", "/nh"]).stdout
+    except (OSError, subprocess.SubprocessError) as e: raise SystemExit("Windows: no se pudo obtener el usuario actual (%s): no se guarda nada" % type(e).__name__)
+    m = re.search(r"S-1-\d+(?:-\d+)+", out)
+    if not m: raise SystemExit("Windows: no se pudo determinar el SID del usuario: no se guarda nada")
+    return m.group(0)
+
+def acl_infractores(sddl, sid_usuario):
+    """Principales con acceso PERMITIDO que no son el usuario actual, SYSTEM o Administradores (SDDL de icacls /save). Una DACL ausente (NULL) = acceso total para todos."""
+    i = sddl.find("D:")
+    if i < 0: return ["DACL nula"]
+    dacl = sddl[i + 2:]; j = dacl.find("S:"); dacl = dacl if j < 0 else dacl[:j]
+    permitidos = {sid_usuario, SID_SYSTEM, SID_ADMINS, "S-1-3-0", "S-1-3-4"}; malos = []
+    for ace in re.findall(r"\(([^)]*)\)", dacl):
+        campos = ace.split(";")
+        if len(campos) < 6 or campos[0] not in ("A", "OA", "XA"): continue   # solo ACE de permiso; las de denegación no amplían acceso
+        sid = _ALIAS_SDDL.get(campos[5], campos[5])
+        if sid not in permitidos and campos[2] != "": malos.append(sid)
+    return malos
+
+def acl_ruta(ruta, ejecutar=None):
+    """Lee el SDDL de una ruta con icacls /save."""
+    ejecutar = ejecutar or _ejecutar
+    with tempfile.TemporaryDirectory() as t:
+        f = os.path.join(t, "acl.txt")
+        try: ejecutar(["icacls", ruta, "/save", f, "/c"])
+        except (OSError, subprocess.SubprocessError) as e: raise SystemExit("Windows: icacls no pudo leer la ACL (%s): no se guarda nada" % type(e).__name__)
+        raw = open(f, "rb").read()
+    for cod in ("utf-16", "utf-8", "mbcs"):
+        try: return raw.decode(cod)
+        except (UnicodeError, LookupError): continue
+    return raw.decode("latin-1")
+
+def proteger_acl(ruta, ejecutar=None):
+    """Deja la carpeta solo para el usuario actual (+SYSTEM), sin herencia: los ficheros que se creen dentro la heredan (OI)(CI) y nacen protegidos."""
+    ejecutar = ejecutar or _ejecutar; sid = sid_actual(ejecutar)
+    try: ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r", "*%s:(OI)(CI)F" % sid, "/grant:r", "*%s:(OI)(CI)F" % SID_SYSTEM])
+    except (OSError, subprocess.SubprocessError) as e: raise SystemExit("Windows: icacls no pudo restringir la carpeta (%s): no se guarda nada" % type(e).__name__)
+
+def exigir_acl(ruta, ejecutar=None):
+    malos = acl_infractores(acl_ruta(ruta, ejecutar), sid_actual(ejecutar))
+    if malos: raise SystemExit("Windows: la ruta es accesible a otros principales (%s): no se guarda nada" % ", ".join(sorted(set(malos))))
+
+def _preparar_carpeta(carpeta, ejecutar=None):
+    """Carpeta de destino privada. POSIX: nace 0700; una existente accesible a grupo/otros o de otro usuario se rechaza (no se cambian permisos ajenos, p. ej. --carpeta .). Windows: si se crea aquí, se restringe con icacls ANTES de escribir nada y se verifica la ACL; si ya existía, se exige que su ACL solo permita al usuario actual, SYSTEM y Administradores."""
     carpeta = os.path.abspath(carpeta)
     os.makedirs(os.path.dirname(carpeta), exist_ok=True)
+    nueva = True
     try: os.mkdir(carpeta, 0o700)
     except FileExistsError:
-        st = os.stat(carpeta)
+        nueva = False; st = os.stat(carpeta)
         if not stat.S_ISDIR(st.st_mode): raise SystemExit("la carpeta de destino no es un directorio")
-        if os.name != "nt":
+        if not _es_windows():
             if st.st_uid != os.getuid(): raise SystemExit("la carpeta de destino pertenece a otro usuario")
             if st.st_mode & 0o077: raise SystemExit("la carpeta de destino es accesible a otros usuarios (%o): usa una carpeta nueva o ejecuta chmod 700" % stat.S_IMODE(st.st_mode))
+    if _es_windows():
+        if nueva:
+            try: proteger_acl(carpeta, ejecutar); exigir_acl(carpeta, ejecutar)
+            except BaseException:
+                try: os.rmdir(carpeta)
+                except OSError: pass
+                raise
+        else: exigir_acl(carpeta, ejecutar)
     return carpeta
 
-def purgar_sesiones(ruta):
-    """Elimina de la COPIA LOCAL las sesiones autenticadas (token_hash, csrf, caducidad) sin dejar restos en páginas libres (secure_delete + VACUUM), igual que tools/copia_externa.py. Nunca recibe la BD del servidor."""
-    with closing(sqlite3.connect(ruta)) as db:
-        db.execute("PRAGMA secure_delete=ON")
-        with db: db.execute("DELETE FROM sessions")
-        db.execute("VACUUM")
+def depurar_en_memoria(datos):
+    """Elimina las sesiones autenticadas (token_hash, csrf, caducidad) del respaldo EN MEMORIA y devuelve los bytes depurados: las sesiones no se escriben nunca en el disco del cliente (ni fichero parcial, ni journal, ni WAL; temp_store=MEMORY). La BD del servidor no interviene: solo se recibe una copia por TLS. Una imagen en modo WAL (cabecera 2/2, completa porque la crea la API de copia de SQLite) se normaliza a rollback-journal para que no queden -wal/-shm."""
+    if not hasattr(sqlite3.Connection, "deserialize"): raise SystemExit("este cliente requiere Python 3.11+ para depurar el respaldo en memoria; no se guarda nada")
+    if len(datos) < 512 or not datos.startswith(b"SQLite format 3\x00"): raise SystemExit("el respaldo descargado no es una base SQLite válida: no se guarda")
+    if datos[18:20] != b"\x01\x01": datos = datos[:18] + b"\x01\x01" + datos[20:]
+    con = sqlite3.connect(":memory:")
+    try:
+        con.execute("PRAGMA temp_store=MEMORY"); con.deserialize(datos)
+        con.execute("PRAGMA secure_delete=ON")
+        with con: con.execute("DELETE FROM sessions")
+        con.execute("VACUUM")
+        return con.serialize()
+    except sqlite3.Error as e: raise SystemExit("el respaldo descargado no es una base SQLite válida o no se pudo depurar (%s): no se guarda" % type(e).__name__)
+    finally: con.close()
+
+def _reintentar(fn, *a):
+    """En Windows un antivirus o el indexador pueden bloquear un fichero unos instantes (PermissionError): se reintenta brevemente."""
+    for i in range(6):
+        try: return fn(*a)
+        except PermissionError:
+            if not _es_windows() or i == 5: raise
+            time.sleep(0.25 * (i + 1))
+
+def _borrar(x):
+    try: _reintentar(os.remove, x)
+    except OSError: pass
+
+_BIN = getattr(os, "O_BINARY", 0)
 
 def descargar(s, carpeta):
     try: c, d, h = s.pedir("GET", "/api/v07/respaldo")
@@ -51,27 +135,23 @@ def descargar(s, carpeta):
     if c != 200: raise SystemExit("el servidor rechazó la descarga (%s): ¿es administrador?" % c)
     sha = h.get("X-Backup-SHA256", "")
     if hashlib.sha256(d).hexdigest() != sha: raise SystemExit("hash distinto: descarga dañada, no se guarda")
+    limpio = depurar_en_memoria(d); del d   # ANTES de tocar el disco: en el disco solo entra la copia ya depurada
     carpeta = _preparar_carpeta(carpeta)
     nombre = "respaldo_%s_%s.db" % (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), uuid.uuid4().hex[:8]); final = os.path.join(carpeta, nombre)
     parcial = os.path.join(carpeta, ".%s.parcial" % nombre); parcial_sha = final + ".sha256.parcial"; creados = [parcial, parcial_sha, parcial + "-journal", parcial + "-wal", parcial + "-shm"]
     try:
-        fd = os.open(parcial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)   # nace 0600: nunca existe con permisos más amplios
-        with os.fdopen(fd, "wb") as f: f.write(d); f.flush(); os.fsync(f.fileno())
-        try: purgar_sesiones(parcial)
-        except sqlite3.Error as e: raise SystemExit("el respaldo descargado no es una base SQLite válida o no se pudo depurar (%s): no se guarda" % type(e).__name__)
+        fd = os.open(parcial, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BIN, 0o600)   # nace 0600 (POSIX) / hereda la ACL privada de la carpeta (Windows)
+        with os.fdopen(fd, "wb") as f: f.write(limpio); f.flush(); os.fsync(f.fileno())
+        if _es_windows(): exigir_acl(parcial)
         v = RB.verificar(parcial)
         if not v["ok"]: raise SystemExit("el respaldo descargado no es íntegro: " + v["motivo"])
-        with open(parcial, "rb") as f: sha_local = hashlib.sha256(f.read()).hexdigest()
-        fd = os.open(parcial_sha, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as f: f.write("%s  %s\n" % (sha_local, nombre))
-        os.replace(parcial_sha, final + ".sha256"); os.replace(parcial, final)   # publicación atómica
-    except BaseException:   # SystemExit y Ctrl+C incluidos: no quedan parciales ni sidecars huérfanos
-        for x in creados:
-            try: os.remove(x)
-            except OSError: pass
-        if not os.path.exists(final):
-            try: os.remove(final + ".sha256")
-            except OSError: pass
+        sha_local = hashlib.sha256(limpio).hexdigest()
+        fd = os.open(parcial_sha, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BIN, 0o600)
+        with os.fdopen(fd, "wb") as f: f.write(("%s  %s\n" % (sha_local, nombre)).encode())   # binario: sin CRLF en Windows
+        _reintentar(os.replace, parcial_sha, final + ".sha256"); _reintentar(os.replace, parcial, final)   # publicación atómica
+    except BaseException:   # SystemExit y Ctrl+C incluidos. Tras SIGTERM/SIGKILL no se ejecuta código: por eso en disco nunca hay sesiones
+        for x in creados: _borrar(x)
+        if not os.path.exists(final): _borrar(final + ".sha256")
         raise
     return {"fichero": final, "sha256": sha_local, "sha256_servidor": sha, "filas_auditoria": v["filas_auditoria"], "sesiones_purgadas": True}
 
