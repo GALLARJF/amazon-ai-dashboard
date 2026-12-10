@@ -125,7 +125,8 @@ def guarded_request(method, url, data=None, headers=None, timeout=15, raw=False)
 
 # ---- Capa de servicio de lectura de Amazon (usa el adaptador; TODA salida pasa por guarded_request) ----
 AMZ = {"sp-api": "spapi", "ads": "ads"}
-CLOUD_SPAPI_READS = frozenset({"participations", "catalog_item", "catalog_search"})
+CLOUD_SPAPI_READS = frozenset({"catalog_item"})
+SPAPI_ES_MARKETPLACE = "A1RKKUPIHCS9HS"
 def _amz_transport(url, hdr): return json.loads(guarded_request("GET", url, headers=hdr)[1])
 def _amz_post(url, data, hdr): return json.loads(guarded_request("POST", url, data, hdr)[1])
 def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)[1]
@@ -133,8 +134,18 @@ def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)
 
 def amazon_leer(conn, op, params, max_pages=None):
     """Única función con la que la aplicación lee de Amazon: doble activación (AMAZON_PRO_CONNECTORS + AMAZON_PRO_LIVE_*) y solo operaciones de lectura declaradas."""
-    if CLOUD and conn == "sp-api" and op not in CLOUD_SPAPI_READS:
-        raise Blocked("operación fuera del alcance SP-API cloud")
+    if CLOUD and conn == "sp-api":
+        if op not in CLOUD_SPAPI_READS:
+            raise Blocked("operación fuera del alcance SP-API cloud")
+        allowed_asins = {
+            entry.strip()
+            for entry in os.environ.get("AMAZON_PRO_SPAPI_OWN_ASINS", "").split(",")
+            if entry.strip()
+        }
+        asin = params.get("asin")
+        if not isinstance(asin, str) or asin not in allowed_asins:
+            raise Blocked("ASIN fuera del catálogo autorizado")
+        params = {"asin": asin, "marketplaceIds": SPAPI_ES_MARKETPLACE, "includedData": "summaries"}
     svc = C.Conector(AMZ[conn], os.environ)
     return svc.leer(op, params, modo="REAL", habilitado=conn in enabled_connectors(), transport=_amz_transport, post=_amz_post, download=_amz_download, max_pages=max_pages or C.MAX_PAGES_DEFAULT)
 
@@ -146,6 +157,8 @@ def run_test(name):
             s, t = guarded_request("GET", "https://api.keepa.com/token?key=" + urllib.parse.quote(os.environ.get("KEEPA_API_KEY") or os.environ.get("KEEPA_KEY") or ""))
             return s == 200 and "tokensLeft" in t, "KEEPA_HTTP_%d" % s
         if name in AMZ:
+            if CLOUD and name == "sp-api":
+                return False, "SIN_PRUEBA"
             amazon_leer(name, "participations" if name == "sp-api" else "profiles", {})
             return True, ("SPAPI" if name == "sp-api" else "ADS") + "_HTTP_200"
         return False, "SIN_PRUEBA"

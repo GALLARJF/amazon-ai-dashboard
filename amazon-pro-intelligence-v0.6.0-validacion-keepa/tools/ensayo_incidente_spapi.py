@@ -31,7 +31,8 @@ def main():
         return {"payload": []}
 
     def read(enabled):
-        return connector.leer("participations", habilitado=enabled, post=issuer, transport=transport)
+        params = {"asin": "B000TEST01", "marketplaceIds": "A1RKKUPIHCS9HS", "includedData": "summaries"}
+        return connector.leer("catalog_item", params, habilitado=enabled, post=issuer, transport=transport)
 
     def expect_denial(enabled, message):
         try:

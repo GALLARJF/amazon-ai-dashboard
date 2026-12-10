@@ -21,14 +21,43 @@ import server
 from backend.login_limit import LoginLimit
 
 
+def verify_catalog_scope():
+    cases = (
+        ("finance_transactions", {}),
+        ("participations", {}),
+        ("catalog_search", {"identifiers": "B000TEST01"}),
+        ("catalog_item", {"asin": "B000TEST99"}),
+        ("catalog_item", {"asin": ["B000TEST01"]}),
+    )
+    with patch.dict(os.environ, {"AMAZON_PRO_SPAPI_OWN_ASINS": ""}):
+        with patch.object(server.C, "Conector", side_effect=AssertionError("sin llamada externa")):
+            try:
+                server.amazon_leer("sp-api", "catalog_item", {"asin": "B000TEST01"})
+            except server.Blocked:
+                pass
+            else:
+                raise AssertionError("El catálogo sin ASIN autorizados debe permanecer cerrado")
+    with patch.dict(os.environ, {"AMAZON_PRO_SPAPI_OWN_ASINS": "B000TEST01"}):
+        with patch.object(server.C, "Conector") as connector:
+            for operation, params in cases:
+                try:
+                    server.amazon_leer("sp-api", operation, params)
+                except server.Blocked:
+                    continue
+                raise AssertionError(f"Se permitió una consulta fuera del catálogo: {operation}")
+            assert server.run_test("sp-api") == (False, "SIN_PRUEBA")
+            connector.assert_not_called()
+            server.amazon_leer("sp-api", "catalog_item", {
+                "asin": "B000TEST01", "marketplaceIds": "otro", "includedData": "attributes",
+            })
+            assert connector.return_value.leer.call_args.args == (
+                "catalog_item",
+                {"asin": "B000TEST01", "marketplaceIds": "A1RKKUPIHCS9HS", "includedData": "summaries"},
+            )
+
+
 def main():
-    with patch.object(server.C, "Conector", side_effect=AssertionError("finanzas fuera de alcance")):
-        try:
-            server.amazon_leer("sp-api", "finance_transactions", {})
-        except server.Blocked:
-            pass
-        else:
-            raise AssertionError("El alcance cloud debe denegar transacciones financieras")
+    verify_catalog_scope()
 
     limit = LoginLimit()
     assert all(limit.acquire(str(i)) for i in range(limit.concurrency))
