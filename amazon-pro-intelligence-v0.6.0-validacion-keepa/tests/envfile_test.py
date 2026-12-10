@@ -43,7 +43,7 @@ open(os.path.join(home, "AmazonPro", "ai.env"), "w", encoding="utf-8").write(f"ï
 free = ThreadingHTTPServer(("127.0.0.1", 0), F); PORT = free.server_address[1]; free.server_close()
 penv = {k: v for k, v in os.environ.items() if not k.startswith(("AMAZON_PRO", "OPENAI"))}
 penv.update(HOME=home, USERPROFILE=home, AMAZON_PRO_DB=os.path.join(home, "t.db"), AMAZON_PRO_ADMIN_PASSWORD="admin-password-123", PYTHONDONTWRITEBYTECODE="1")
-proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py"), str(PORT)], env=penv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
+proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py"), str(PORT)], env=dict(penv, PYTHONUNBUFFERED="1"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
 for _ in range(60):
     try: http.client.HTTPConnection("127.0.0.1", PORT, timeout=1).request("GET", "/api/status"); break
     except OSError: time.sleep(0.2)
