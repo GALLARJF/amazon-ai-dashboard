@@ -1,6 +1,6 @@
 # Expediente de evidencias · Amazon Pro Intelligence (PR #10)
 
-Alcance: controles de seguridad SP-API cloud. Estados: **Verificado** (prueba automática ejecutada y en verde), **Parcial**, **Pendiente**, **Sin evidencia**. «Implantación» describe el estado real, no el diseño. **No se atribuyen aprobaciones que no consten**: la única aprobación registrada es la aprobación escrita de José Gallardo del 10/12/2026 sobre el Plan de Incidentes V1.0, sin firma y con implantación incompleta. Ninguna prueba usa datos, credenciales ni servicios reales. Commit de esta fase: `FASE5_SHA`. CI: ver enlaces del PR.
+Alcance: controles de seguridad SP-API cloud. Estados: **Verificado** (prueba automática ejecutada y en verde), **Parcial**, **Pendiente**, **Sin evidencia**. «Implantación» describe el estado real, no el diseño. **No se atribuyen aprobaciones que no consten**: la única aprobación registrada es la aprobación escrita de José Gallardo del 10/12/2026 sobre el Plan de Incidentes V1.0, sin firma y con implantación incompleta. Ninguna prueba usa datos, credenciales ni servicios reales. Commit de esta fase: `232a538`. CI: ver enlaces del PR.
 
 ## A. Controles de código
 
@@ -8,11 +8,11 @@ Alcance: controles de seguridad SP-API cloud. Estados: **Verificado** (prueba au
 |---|---|---|---|---|---|---|---|
 | SP-API cloud limitado a `getCatalogItem`, ASIN propios, Amazon España, `summaries` | `server.py amazon_leer`, `CLOUD_SPAPI_READS` | a3f00d6 | `tests/spapi_controls_test.py`, `tests/perimetro_cloud_test.py` | Verificado | Código en rama del PR, sin fusionar ni desplegar | José Gallardo | Fusión y despliegue no autorizados |
 | Lista de ASIN vacía rechaza todo | `amazon_leer` | a3f00d6 | `perimetro_cloud_test` | Verificado | Igual | José Gallardo | Poblar la lista con ASIN propios verificados (futuro) |
-| Defensa en profundidad en el transporte (Ads y rutas SP-API no catálogo bloqueadas en cloud) | `_cloud_denied` | FASE5_SHA | `tests/rbac_mfa_matriz_test.py` | Verificado | Solo en la rama | José Gallardo | — |
-| Amazon Ads cerrado en cloud (habilitación, lectura, prueba, catálogo de ops, transporte) | `CLOUD_CLOSED_CONNECTORS` | FASE5_SHA | `rbac_mfa_matriz_test` (sección D) | Verificado; sin llamadas reales | Solo en la rama | José Gallardo | Ads no autorizado para este despliegue |
+| Defensa en profundidad en el transporte (Ads y rutas SP-API no catálogo bloqueadas en cloud) | `_cloud_denied` | 232a538 | `tests/rbac_mfa_matriz_test.py` | Verificado | Solo en la rama | José Gallardo | — |
+| Amazon Ads cerrado en cloud (habilitación, lectura, prueba, catálogo de ops, transporte) | `CLOUD_CLOSED_CONNECTORS` | 232a538 | `rbac_mfa_matriz_test` (sección D) | Verificado; sin llamadas reales | Solo en la rama | José Gallardo | Ads no autorizado para este despliegue |
 | `/api/status` exige sesión (admin fuera de staging) | `server.py do_GET` | 0ac4f4b | `perimetro_cloud_test`, matriz RBAC | Verificado | Solo en la rama | José Gallardo | — |
-| RBAC por perfil, sesión expirada/revocada, CSRF | matriz de 67 comprobaciones | FASE5_SHA | `tests/rbac_mfa_matriz_test.py` | Verificado | Solo en la rama | José Gallardo | Revisión de permisos por ruta y cuenta antes de datos reales (`SP_API_SECURITY.md`) |
-| MFA ausente/vacío/inválido/correcto en cloud | `load_factors`, `Store(require_mfa)` | FASE5_SHA | `rbac_mfa_matriz_test` (sección A) | Verificado: ausente o vacío = nadie entra; inválido = el arranque falla | Solo en la rama | José Gallardo | `AMAZON_PRO_MFA_CONFIG` por crear en el panel de producción |
+| RBAC por perfil, sesión expirada/revocada, CSRF | matriz de 67 comprobaciones | 232a538 | `tests/rbac_mfa_matriz_test.py` | Verificado | Solo en la rama | José Gallardo | Revisión de permisos por ruta y cuenta antes de datos reales (`SP_API_SECURITY.md`) |
+| MFA ausente/vacío/inválido/correcto en cloud | `load_factors`, `Store(require_mfa)` | 232a538 | `rbac_mfa_matriz_test` (sección A) | Verificado: ausente o vacío = nadie entra; inválido = el arranque falla | Solo en la rama | José Gallardo | `AMAZON_PRO_MFA_CONFIG` por crear en el panel de producción |
 | Respaldo remoto sin sesiones, en memoria, ACL/permisos | `tools/respaldo_remoto.py` | e60e71c, 6c6262c, e105a47 | cierre (38), h1 (38), diagnóstico (8) | Verificado en Linux; **Windows real pendiente** | Solo en la rama | José Gallardo | Ejecutar la batería en el ordenador del operador |
 | Copia externa cifrada y restauración | `tools/copia_externa.py` | anterior a a3f00d6 | `tools.ensayo_seguridad` | Verificado con datos sintéticos | Sin uso real | José Gallardo | Cuenta/carpeta de Drive y clave privada sin designar |
 | Alertas y canal | `backend/security_monitor.py` | 0624285 | `alert_access`, `alert_channel` | Verificado solo con SMTP simulado | **Sin entrega real verificada** | José Gallardo | SMTP real y destinatarios |
@@ -22,11 +22,11 @@ Alcance: controles de seguridad SP-API cloud. Estados: **Verificado** (prueba au
 
 | Control | Evidencia | Commit | Prueba | Resultado | Implantación | Responsable | Bloqueo |
 |---|---|---|---|---|---|---|---|
-| CI sin secretos reales; comprobación que no imprime valores | `tools/ci_comprobar_entorno.py` | FASE5_SHA | `tests/ci_entorno_test.py` (centinelas) | Verificado | Activo en el PR | José Gallardo | — |
-| Pruebas sin salida a Internet (namespace de red + guarda Python) | `tools/ci_sin_red.sh`, `tests/_sin_red` | FASE5_SHA | `tests/sin_red_guard_test.py`, paso FASE 2b | Ver run de Actions | Activo en el PR | José Gallardo | — |
-| Acciones fijadas por SHA; dependencias exactas | workflow, `requirements-ci.txt` | FASE5_SHA | revisión | Parcial: sin hashes de paquetes | Activo | José Gallardo | `--require-hashes` pendiente |
-| Windows en CI (batería PowerShell, Python 3.12, cryptography 51.0.1) | job `seguridad-windows` | FASE5_SHA | Ver run de Actions | Ver run; **no equivale al ordenador del operador** | Activo en el PR | José Gallardo | Verificación real |
-| Pruebas no añaden artefactos al repositorio | FASE 4 del workflow | FASE5_SHA | `git status --porcelain` limpio | Ver run | Activo | José Gallardo | — |
+| CI sin secretos reales; comprobación que no imprime valores | `tools/ci_comprobar_entorno.py` | 232a538 | `tests/ci_entorno_test.py` (centinelas) | Verificado | Activo en el PR | José Gallardo | — |
+| Pruebas sin salida a Internet (namespace de red + guarda Python) | `tools/ci_sin_red.sh`, `tests/_sin_red` | 232a538 | `tests/sin_red_guard_test.py`, paso FASE 2b | Ver run de Actions | Activo en el PR | José Gallardo | — |
+| Acciones fijadas por SHA; dependencias exactas | workflow, `requirements-ci.txt` | 232a538 | revisión | Parcial: sin hashes de paquetes | Activo | José Gallardo | `--require-hashes` pendiente |
+| Windows en CI (batería PowerShell, Python 3.12, cryptography 51.0.1) | job `seguridad-windows` | 232a538 | Ver run de Actions | Ver run; **no equivale al ordenador del operador** | Activo en el PR | José Gallardo | Verificación real |
+| Pruebas no añaden artefactos al repositorio | FASE 4 del workflow | 232a538 | `git status --porcelain` limpio | Ver run | Activo | José Gallardo | — |
 
 ## C. Infraestructura
 
@@ -52,8 +52,8 @@ Alcance: controles de seguridad SP-API cloud. Estados: **Verificado** (prueba au
 | Control | Evidencia | Commit | Prueba | Resultado | Implantación real | Responsable | Bloqueo |
 |---|---|---|---|---|---|---|---|
 | Plan de Incidentes V1.0: aprobación escrita registrada, sin firma | `docs/RESPUESTA_INCIDENTES_SP_API.md` | 0ac4f4b | Revisión documental | Verificado el texto | **Implantación incompleta** | José Gallardo | Archivar el original de la aprobación |
-| Matriz Frankfurt y plan de migración | `docs/MATRIZ_FRANKFURT.md`, `PLAN_MIGRACION_FRANKFURT.md` | FASE5_SHA | Revisión | Borrador | No ejecutado | José Gallardo | Decisión, costes, DPA |
+| Matriz Frankfurt y plan de migración | `docs/MATRIZ_FRANKFURT.md`, `PLAN_MIGRACION_FRANKFURT.md` | 232a538 | Revisión | Borrador | No ejecutado | José Gallardo | Decisión, costes, DPA |
 | DPA y subencargados (Render, Google, SMTP) | Sin evidencia | — | — | Sin evidencia | No obtenidos | Privacidad / José Gallardo | Obtener y archivar |
 | Evaluación de transferencias internacionales | Sin evidencia | — | — | Sin evidencia | No realizada | Privacidad / asesoría legal | Dictamen |
-| Revisión del historial Git (0ac4f4b) | `docs/REVISION_HISTORIAL_ARTEFACTOS.md` | FASE5_SHA | Escaneo de patrones y OCR | Sin exposición detectada | Historial intacto (sin reescritura) | José Gallardo | — |
+| Revisión del historial Git (0ac4f4b) | `docs/REVISION_HISTORIAL_ARTEFACTOS.md` | 232a538 | Escaneo de patrones y OCR | Sin exposición detectada | Historial intacto (sin reescritura) | José Gallardo | — |
 | Solicitud SP-API / formulario Amazon | No presentada; sin cambios | — | — | — | No realizada | José Gallardo | Bloqueos de este expediente |
