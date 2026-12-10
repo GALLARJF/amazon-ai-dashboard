@@ -14,7 +14,7 @@ check("urllib hacia un host de integración bloqueado", r.stdout.strip() == "BLO
 srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1); port = srv.getsockname()[1]
 r = run("import socket;s=socket.create_connection(('127.0.0.1',%d),timeout=3);print('LOCAL_OK')" % port)
 check("loopback permitido", r.stdout.strip() == "LOCAL_OK", r.stdout + r.stderr)
-r = run("import socket;s=socket.create_connection(('localhost',%d),timeout=3);print('LOCAL_OK')" % port)
-check("localhost permitido", r.stdout.strip() == "LOCAL_OK", r.stdout + r.stderr)
+r = run("import socket,sitecustomize as g;print(g._es_local(('localhost',1)), g._es_local(('::1',1)), g._es_local(('93.184.216.34',1)), g._es_local(('example.com',1)))")
+check("localhost y ::1 clasificados como locales; IP y nombre externos no (sin depender de IPv4/IPv6 del SO)", r.stdout.strip() == "True True False False", r.stdout + r.stderr)
 srv.close()
 print("%d/%d OK" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)
