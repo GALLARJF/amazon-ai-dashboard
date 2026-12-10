@@ -1,9 +1,10 @@
-<#
+﻿<#
  Batería ÚNICA de validación en Windows del respaldo remoto (solo datos sintéticos, sin red, sin credenciales reales,
  sin SMTP ni SP-API; escribe solo bajo %TEMP%\aht_respaldo_val_<id> y lo borra al final).
  Uso (desde la raíz de la app, PowerShell):  powershell -ExecutionPolicy Bypass -File tools\validacion_windows_respaldo.ps1
  Salida: informe en %TEMP%\aht_respaldo_informe_<id>.txt (sin secretos). Código de salida 0 = todo PASS.
 #>
+param([switch]$ExigirVersiones)   # -ExigirVersiones: exige Python 3.12 y cryptography 51.0.1 (lo usa el CI de Windows)
 $ErrorActionPreference = "Continue"
 $app = Split-Path -Parent $PSScriptRoot
 $id = Get-Date -Format "yyyyMMdd_HHmmss"
@@ -15,11 +16,16 @@ function Log($m) { $m | Tee-Object -FilePath $rep -Append }
 function Paso($n, $ok, $d = "") { if ($ok) { Log "PASS $n $d" } else { $script:fallos++; Log "FAIL $n $d" } }
 Set-Location $app
 Log "== Versiones =="
+if ($env:GITHUB_ACTIONS -eq "true") { Log "ENTORNO: Windows en GitHub Actions (CI). NO sustituye a la verificación en el ordenador real del operador." } else { Log "ENTORNO: ordenador del operador (ejecución local)." }
 Log ("Windows: " + [Environment]::OSVersion.VersionString)
 Log ("git commit: " + (git rev-parse HEAD 2>&1))
 $py = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $py) { Log "FAIL python no está en PATH"; exit 2 }
 Log (& python -c "import sys,sqlite3;print('python',sys.version.split()[0],'| sqlite',sqlite3.sqlite_version)")
+if ($ExigirVersiones) {
+  $v = (& python -c "import sys,cryptography;print('%d.%d %s'%(sys.version_info[0],sys.version_info[1],cryptography.__version__))" 2>&1)
+  Paso "Python 3.12 y cryptography 51.0.1" ($v -eq "3.12 51.0.1") ("(" + $v + ")")
+}
 $env:TMP = $work; $env:TEMP = $work   # los temporales de SQLite/Python caen en la carpeta de prueba y se auditan
 $env:PYTHONUTF8 = "1"                # los diagnósticos incluyen caracteres fuera de la página de códigos de Windows
 
@@ -30,6 +36,12 @@ Log "== 2. Suites de respaldo =="
 foreach ($t in "tests\respaldo_remoto_cierre_test.py", "tests\respaldo_remoto_h1_test.py") {
   $o = & python $t 2>&1; $o | Where-Object { $_ -match "^(FAIL|Traceback|\w*Error)" } | ForEach-Object { Log $_ }
   Paso $t ($LASTEXITCODE -eq 0) ("(" + (($o | Select-String "^OK").Count) + " OK)")
+}
+
+Log "== 2b. Restauración cifrada, integridad SQLite, invalidación de sesiones y revocación simulada =="
+foreach ($m in "tools.ensayo_seguridad", "tools.ensayo_incidente_spapi") {
+  $o = & python -m $m 2>&1; $o | Where-Object { $_ -match "PASS|FAIL|Traceback|Error" } | Select-Object -Last 4 | ForEach-Object { Log $_ }
+  Paso $m ($LASTEXITCODE -eq 0)
 }
 
 Log "== 3. ACL real: carpeta restringida aceptada, carpeta accesible a Todos rechazada, permiso temporal retirado =="

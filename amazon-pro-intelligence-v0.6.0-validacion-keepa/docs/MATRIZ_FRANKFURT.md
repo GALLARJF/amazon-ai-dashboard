@@ -4,7 +4,16 @@ Estado: **borrador técnico para revisión**; no es un dictamen jurídico ni una
 
 ## 0. Hechos del repositorio (a3f00d6+)
 
-- `render.yaml` y `render.staging.yaml` **no declaran `region`**. La región efectiva de producción y staging **no consta en el repositorio**: hay que leerla del panel de Render. Si no es Frankfurt, Render no permite cambiar la región de un servicio existente: habría que crear uno nuevo (coste y migración; **no ejecutado**, requiere decisión de AHT). Cambio propuesto para un servicio nuevo: `region: frankfurt`.
+- **Evidencia real de Render (aportada por AHT tras la auditoría independiente; no verificable desde este repositorio):**
+
+| | Producción | Staging |
+|---|---|---|
+| Servicio | `amazon-pro-intelligence` (`srv-dbublhec6qcc73d8nu3g`) | `amazon-pro-intelligence-staging-7cna` (`srv-dc0fun4s728c73a5677g`) |
+| **Región** | **Oregón (oregon), Estados Unidos** | **Oregón (oregon), Estados Unidos** |
+| Plan / disco | Starter · 1 GB | Starter · 1 GB |
+| Rama | `aht-v100-desarrollo` | `aht-integracion-amazon-pro-global` |
+
+  **Ambos servicios están hoy en Estados Unidos. Frankfurt es la ubicación OBJETIVO, no la actual.** Por tanto los datos de §1 salvo expedientes residen actualmente en EE. UU. Render no permite cambiar la región de un servicio existente: requiere servicio nuevo (ver `docs/PLAN_MIGRACION_FRANKFURT.md`, no ejecutado). `render.yaml` y `render.staging.yaml` siguen sin declarar `region`.
 - SP-API: único host `sellingpartnerapi-eu.amazon.com`, operación `getCatalogItem`, marketplace Amazon España, `includedData=summaries`, solo ASIN propios. Sin pedidos, finanzas, inventario ni datos de compradores en el alcance.
 - IA (`AMAZON_PRO_AI_ENABLE=0`) y Keepa (`AMAZON_PRO_KEEPA_ENABLE=0` en staging) desactivados por defecto; hosts de pago solo con doble activación.
 - La base SQLite vive en el disco persistente del servicio (`/data`); las copias en `/data/backups`.
@@ -42,7 +51,7 @@ Estado: **borrador técnico para revisión**; no es un dictamen jurídico ni una
 
 | Proveedor | Función | Datos que recibe | Posible transferencia fuera del EEE | Evidencia pendiente |
 |---|---|---|---|---|
-| Render | alojamiento, disco, logs | todo lo de §1 salvo expedientes | Región por confirmar; **proveedor con matriz en EE. UU.** (acceso remoto/soporte): verificar DPA y cláusulas | región del panel; DPA; subencargados |
+| Render | alojamiento, disco, logs | todo lo de §1 salvo expedientes | **Hoy en Oregón (EE. UU.)**: los datos ya están fuera del EEE. Aun en Frankfurt, el proveedor tiene matriz en EE. UU. y su soporte/subencargados podrían acceder: no se presupone que Frankfurt elimine toda transferencia; verificar DPA y cláusulas | región del panel; DPA; subencargados |
 | GitHub / Microsoft | código y CI | ningún dato real ni secreto | Código y logs de CI en EE. UU. posible | confirmar que no hay datos en repositorio (revisión de secretos) |
 | Google Drive | copia externa cifrada | archivo opaco cifrado | Depende de la región de datos de Workspace | región de la cuenta; DPA |
 | Proveedor SMTP (por designar) | alertas por correo | asunto/cuerpo de alertas, direcciones | por determinar | proveedor, región, DPA; SMTP real **no verificado** |
@@ -64,7 +73,7 @@ La existencia de transferencia internacional y su base jurídica (decisión de a
 
 ## 6. Evidencias pendientes para cerrar Frankfurt
 
-1. Captura del panel de Render con la región de cada servicio (y decisión de crear servicio nuevo en `frankfurt`, si procede; requiere aprobación de costes).
+1. ~~Región de cada servicio~~ obtenida: Oregón para producción y staging (evidencia aportada por AHT; archivar captura del panel). Pendiente: decisión de José Gallardo sobre crear servicio nuevo en `frankfurt` (requiere aprobación de costes).
 2. DPA y lista de subencargados de Render, Google y del proveedor SMTP.
 3. Confirmación de cifrado en reposo de volumen y snapshots.
 4. Ubicación en España aprobada para expedientes, con permisos nominales.

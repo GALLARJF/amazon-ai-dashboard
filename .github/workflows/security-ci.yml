@@ -1,5 +1,7 @@
 name: security-ci
-# Pruebas de seguridad SP-API, perímetro, MFA, copias cifradas y respaldo. Solo datos y TOTP sintéticos: sin secretos, sin red externa, sin SMTP, sin SP-API.
+# Pruebas de seguridad SP-API, perímetro, RBAC/MFA, copias cifradas y respaldo. Solo datos y TOTP sintéticos: sin secretos, sin servicios externos, sin SMTP, sin SP-API/Ads.
+# Fases separadas: (1) instalar dependencias (requiere red) → (2) comprobar entorno y cerrar la red → (3) ejecutar pruebas sin salida a Internet → (4) comprobar que no se generaron artefactos.
+# Acciones fijadas por SHA de commit (comentario = etiqueta de origen). Para actualizar: resolver la etiqueta de nuevo y revisar el cambio.
 on:
   pull_request:
     paths: ["amazon-pro-intelligence-v0.6.0-validacion-keepa/**", ".github/workflows/security-ci.yml"]
@@ -12,40 +14,88 @@ permissions:
 defaults:
   run:
     working-directory: amazon-pro-intelligence-v0.6.0-validacion-keepa
+env:
+  PYTHONUNBUFFERED: "1"
 jobs:
-  seguridad:
+  seguridad-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with: { persist-credentials: false }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with: { python-version: "3.12" }
-      - name: Dependencias de operaciones (versión fijada)
+      - name: "FASE 1 · Dependencias (única fase con red)"
         run: |
-          python -m pip install -r requirements-ops.txt jsonschema
+          python -m pip install -r requirements-ci.txt
           python -c "import cryptography,sys; assert cryptography.__version__=='51.0.1', cryptography.__version__; print(sys.version.split()[0], cryptography.__version__)"
-      - name: Entorno sin credenciales
+      - name: "FASE 2a · Entorno sin variables de integración (nunca imprime valores)"
         run: |
-          if env | grep -E '^(AMAZON_PRO_|KEEPA|OPENAI|ANTHROPIC|H10_)' ; then echo "variables de integración presentes: abortar"; exit 1; fi
-      - name: SP-API, perímetro, MFA y sesiones
+          python tools/ci_comprobar_entorno.py
+          python tests/ci_entorno_test.py > /tmp/ci_entorno.log 2>&1 || { cat /tmp/ci_entorno.log; exit 1; }
+          if grep -q CENTINELA /tmp/ci_entorno.log; then echo "ALERTA: un valor centinela aparece en los logs"; exit 1; fi
+          echo "centinelas: 0 apariciones en los logs"
+      - name: "FASE 2b · Aislamiento de red de las pruebas (namespace sin ruta externa) y comprobación"
         run: |
-          python tests/spapi_controls_test.py
-          python tests/perimetro_cloud_test.py
-          python tests/spapi_mfa_test.py
-          python tests/v070_security_test.py
-          python tests/viewer_test.py
-          python tests/envfile_test.py
-      - name: Alertas y registro
+          chmod +x tools/ci_sin_red.sh
+          if tools/ci_sin_red.sh curl -sS -m 5 -o /dev/null https://example.com; then echo "ERROR: hay salida a Internet desde el aislamiento"; exit 1; else echo "salida externa bloqueada (namespace de red)"; fi
+          tools/ci_sin_red.sh python -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print('loopback disponible')"
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/amazon-pro-intelligence-v0.6.0-validacion-keepa/tests/_sin_red" >> "$GITHUB_ENV"
+      - name: "FASE 3a · Guarda de red de los ensayos"
+        run: python tests/sin_red_guard_test.py
+      - name: "FASE 3b · SP-API, Ads cerrado, perímetro, RBAC y MFA"
         run: |
-          python tests/alert_access_test.py
-          python tests/alert_channel_test.py
-      - name: Persistencia, respaldo y restauración cifrada
+          tools/ci_sin_red.sh python tests/spapi_controls_test.py
+          tools/ci_sin_red.sh python tests/perimetro_cloud_test.py
+          tools/ci_sin_red.sh python tests/rbac_mfa_matriz_test.py
+          tools/ci_sin_red.sh python tests/spapi_mfa_test.py
+          tools/ci_sin_red.sh python tests/v070_security_test.py
+          tools/ci_sin_red.sh python tests/viewer_test.py
+          tools/ci_sin_red.sh python tests/envfile_test.py
+      - name: "FASE 3c · Alertas y registro"
         run: |
-          python tests/v100_persistencia_test.py
-          python tests/v100_respaldo_cloud_test.py
-          python tests/respaldo_remoto_cierre_test.py
-          python tests/respaldo_remoto_h1_test.py
-          python tests/diagnostico_respaldo_sqlite.py
-          python -m tools.ensayo_seguridad
-          python -m tools.ensayo_incidente_spapi
+          tools/ci_sin_red.sh python tests/alert_access_test.py
+          tools/ci_sin_red.sh python tests/alert_channel_test.py
+      - name: "FASE 3d · Persistencia, respaldo y restauración cifrada"
+        run: |
+          tools/ci_sin_red.sh python tests/v100_persistencia_test.py
+          tools/ci_sin_red.sh python tests/v100_respaldo_cloud_test.py
+          tools/ci_sin_red.sh python tests/respaldo_remoto_cierre_test.py
+          tools/ci_sin_red.sh python tests/respaldo_remoto_h1_test.py
+          tools/ci_sin_red.sh python tests/diagnostico_respaldo_sqlite.py
+          tools/ci_sin_red.sh python -m tools.ensayo_seguridad
+          tools/ci_sin_red.sh python -m tools.ensayo_incidente_spapi
+      - name: "FASE 4 · Las pruebas no han modificado ni añadido artefactos al repositorio"
+        working-directory: .
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)" || { echo "ERROR: las pruebas generaron cambios en el árbol (capturas, resultados u otros). No deben confirmarse."; exit 1; }
+  seguridad-windows:
+    # Windows en GitHub Actions (CI): ejecuta la batería PowerShell con datos sintéticos. NO sustituye a la verificación en el ordenador real del operador (ACL, usuario, BitLocker, antivirus propios).
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with: { python-version: "3.12" }
+      - name: "FASE 1 · Dependencias (única fase con red)"
+        shell: pwsh
+        run: python -m pip install -r requirements-ci.txt
+      - name: "FASE 2 · Entorno sin variables de integración"
+        shell: pwsh
+        run: |
+          python tools/ci_comprobar_entorno.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/ci_entorno_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: "FASE 3 · Batería PowerShell (guarda de red por proceso; openssl de Git for Windows en PATH)"
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}/amazon-pro-intelligence-v0.6.0-validacion-keepa/tests/_sin_red
+        run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          python tests/sin_red_guard_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tools/validacion_windows_respaldo.ps1 -ExigirVersiones
+          exit $LASTEXITCODE

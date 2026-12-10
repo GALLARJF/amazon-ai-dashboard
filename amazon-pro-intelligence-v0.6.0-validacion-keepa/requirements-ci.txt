@@ -1,0 +1,5 @@
+# Dependencias EXACTAS del CI (Python 3.12). cryptography procede de requirements-ops.txt; cffi y pycparser son sus dependencias transitivas.
+# Pendiente (evaluado, no aplicado): fijar también hashes con --require-hashes para Linux y Windows.
+-r requirements-ops.txt
+cffi==2.1.1
+pycparser==3.12

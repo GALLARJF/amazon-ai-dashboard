@@ -29,3 +29,7 @@ services:
         sync: false
       - key: AMAZON_PRO_PASSWORD_SERGIO    # la escribe el propietario (o Sergio) en el panel
         sync: false
+      - key: AMAZON_PRO_MFA_CONFIG         # mapa JSON usuario→factor TOTP (Base32, 32 caracteres); solo en el panel, nunca en GitHub. Sin él, en cloud NADIE puede iniciar sesión (falla cerrado)
+        sync: false
+      # Las variables AMAZON_PRO_PUBLIC_HOST y AMAZON_PRO_SPAPI_OWN_ASINS tampoco llevan valor aquí: PUBLIC_HOST activa el modo cloud (sin ella no se aplican los controles cloud) y la lista de ASIN vacía cierra el catálogo.
+      # Verificar en el panel que PUBLIC_HOST está definida. Amazon Ads queda cerrado en cloud por código, aunque figure en AMAZON_PRO_CONNECTORS.

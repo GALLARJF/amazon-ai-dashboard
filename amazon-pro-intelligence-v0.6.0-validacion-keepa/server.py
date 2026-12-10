@@ -105,7 +105,21 @@ def _open(req, timeout):  # punto de sustitución en tests (sin red)
     return urllib.request.urlopen(req, timeout=timeout)
 
 
+CLOUD_CLOSED_CONNECTORS = frozenset({"ads"})   # Amazon Ads no está autorizado en cloud: cerrado en 5 puntos (habilitación, lectura, prueba, catálogo de operaciones y transporte)
+_ADS_HOSTS = frozenset(h for h in C.SERVICIOS["ads"]["hosts"])
+_SPAPI_CLOUD_PATH = re.compile(r"^/catalog/2022-04-01/items/[A-Z0-9]{10}$")
+
+
+def _cloud_denied(u):
+    """Defensa en profundidad en el transporte: en cloud ni Ads ni ninguna ruta SP-API distinta de getCatalogItem, aunque otra capa fallase."""
+    if not CLOUD: return False
+    if u.hostname in _ADS_HOSTS: return True
+    if u.hostname in C.SERVICIOS["spapi"]["hosts"] and not _SPAPI_CLOUD_PATH.match(u.path): return True
+    return False
+
+
 def _allowed(method, u):
+    if _cloud_denied(u): return False
     for m, h, p in READ_ONLY_ALLOW:
         if method != m: continue
         hok = h.match(u.hostname or "") if hasattr(h, "match") else u.hostname == h
@@ -134,6 +148,8 @@ def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)
 
 def amazon_leer(conn, op, params, max_pages=None):
     """Única función con la que la aplicación lee de Amazon: doble activación (AMAZON_PRO_CONNECTORS + AMAZON_PRO_LIVE_*) y solo operaciones de lectura declaradas."""
+    if CLOUD and conn in CLOUD_CLOSED_CONNECTORS:
+        raise Blocked("servicio fuera del alcance cloud")
     if CLOUD and conn == "sp-api":
         if op not in CLOUD_SPAPI_READS:
             raise Blocked("operación fuera del alcance SP-API cloud")
@@ -157,7 +173,7 @@ def run_test(name):
             s, t = guarded_request("GET", "https://api.keepa.com/token?key=" + urllib.parse.quote(os.environ.get("KEEPA_API_KEY") or os.environ.get("KEEPA_KEY") or ""))
             return s == 200 and "tokensLeft" in t, "KEEPA_HTTP_%d" % s
         if name in AMZ:
-            if CLOUD and name == "sp-api":
+            if CLOUD and name in CLOUD_CLOSED_CONNECTORS | {"sp-api"}:
                 return False, "SIN_PRUEBA"
             amazon_leer(name, "participations" if name == "sp-api" else "profiles", {})
             return True, ("SPAPI" if name == "sp-api" else "ADS") + "_HTTP_200"
@@ -179,7 +195,8 @@ STATE = {"admin_token": None, "recent": [], "cool": {}}
 
 def enabled_connectors():
     if STAGING: return set()   # staging: ningún conector activo, pase lo que pase con las variables
-    return {x.strip() for x in os.environ.get("AMAZON_PRO_CONNECTORS", "").split(",") if x.strip()} & set(CONNECTORS)
+    en = {x.strip() for x in os.environ.get("AMAZON_PRO_CONNECTORS", "").split(",") if x.strip()} & set(CONNECTORS)
+    return en - CLOUD_CLOSED_CONNECTORS if CLOUD else en   # Ads: cerrado por defecto en cloud aunque figure por error en AMAZON_PRO_CONNECTORS
 
 
 def status():
@@ -407,6 +424,7 @@ class H(BaseHTTPRequestHandler):
             ops = C.catalogo_ops()
             if CLOUD:
                 ops["spapi"] = {name: ops["spapi"][name] for name in sorted(CLOUD_SPAPI_READS)}
+                for closed in CLOUD_CLOSED_CONNECTORS: ops.pop(closed, None)
             return self._json({"solo_lectura": True, "operaciones": ops, "escritura": "NO IMPLEMENTADA"})
         if STAGING or (CLOUD and s["role"] != "admin"):
             return self._json({"error": "lectura externa no permitida"}, 403)
@@ -890,7 +908,7 @@ class H(BaseHTTPRequestHandler):
             name = json.loads(self.rfile.read(n) or b"{}").get("name")
         except Exception:
             return self._json({"error": "JSON inválido"}, 400)
-        if name not in TESTABLE:
+        if name not in TESTABLE or (CLOUD and name in CLOUD_CLOSED_CONNECTORS):
             return self._json({"error": "conector no probable"}, 404)
         if name not in enabled_connectors():
             return self._json({"error": "conector deshabilitado (AMAZON_PRO_CONNECTORS)"}, 403)
