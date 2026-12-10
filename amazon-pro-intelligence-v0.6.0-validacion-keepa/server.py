@@ -125,7 +125,7 @@ def guarded_request(method, url, data=None, headers=None, timeout=15, raw=False)
 
 # ---- Capa de servicio de lectura de Amazon (usa el adaptador; TODA salida pasa por guarded_request) ----
 AMZ = {"sp-api": "spapi", "ads": "ads"}
-CLOUD_SPAPI_READS = frozenset({"participations", "catalog_item", "catalog_search", "finance_transactions"})
+CLOUD_SPAPI_READS = frozenset({"participations", "catalog_item", "catalog_search"})
 def _amz_transport(url, hdr): return json.loads(guarded_request("GET", url, headers=hdr)[1])
 def _amz_post(url, data, hdr): return json.loads(guarded_request("POST", url, data, hdr)[1])
 def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)[1]

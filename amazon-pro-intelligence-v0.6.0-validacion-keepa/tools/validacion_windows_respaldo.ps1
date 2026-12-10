@@ -21,6 +21,7 @@ $py = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $py) { Log "FAIL python no está en PATH"; exit 2 }
 Log (& python -c "import sys,sqlite3;print('python',sys.version.split()[0],'| sqlite',sqlite3.sqlite_version)")
 $env:TMP = $work; $env:TEMP = $work   # los temporales de SQLite/Python caen en la carpeta de prueba y se auditan
+$env:PYTHONUTF8 = "1"                # los diagnósticos incluyen caracteres fuera de la página de códigos de Windows
 
 Log "== 1. Diagnóstico por etapas (con traceback completo si falla) =="
 $o = & python tests\diagnostico_respaldo_sqlite.py 2>&1; Log ($o | Out-String); Paso "diagnostico_respaldo_sqlite" ($LASTEXITCODE -eq 0)

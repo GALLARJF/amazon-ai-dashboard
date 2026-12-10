@@ -185,7 +185,10 @@ try:
 finally: os.open = _open; fuera_de_windows()
 grants = [c for c in fk.cmds if "/inheritance:r" in c]; i_grant = next(i for i, o in enumerate(orden) if o[0] == "icacls" and o[2]); i_open = next(i for i, o in enumerate(orden) if o[0] == "open")
 check("Windows (simulado): la carpeta nueva se restringe con icacls /inheritance:r ANTES de crear el primer fichero", len(grants) == 1 and i_grant < i_open, "(orden: icacls en %d, primer open en %d)" % (i_grant, i_open))
-check("Windows (simulado): concede solo al usuario actual y SYSTEM (por SID, sin Everyone/Users/Administrators) y verifica la ACL", grants and grants[0].count("/grant:r") == 2 and any(a.startswith("*" + SID_U) for a in grants[0]) and any(a.startswith("*S-1-5-18") for a in grants[0]) and not any(x in " ".join(grants[0]) for x in ("Everyone", "Users", "S-1-1-0", "S-1-5-32")) and any("/save" in c for c in fk.cmds))
+grant_principals = [arg.split(":", 1)[0] for arg in grants[0] if arg.startswith("*")] if grants else []
+check("Windows (simulado): concede solo al usuario actual y SYSTEM por SID y verifica la ACL",
+      sorted(grant_principals) == sorted(["*" + SID_U, "*S-1-5-18"])
+      and grants[0].count("/grant:r") == 2 and any("/save" in c for c in fk.cmds))
 check("Windows (simulado): el sidecar se escribe en binario con LF (sin CRLF) y la publicación atómica funciona", b"\r\n" not in open(r["fichero"] + ".sha256", "rb").read() and os.path.exists(r["fichero"]))
 # carpeta existente permisiva → rechazo sin escribir; existente privada → aceptada
 perm = os.path.join(tmp, "win_perm"); os.mkdir(perm); fk2 = FakeWin(); en_windows(fk2)

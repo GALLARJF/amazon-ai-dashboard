@@ -120,7 +120,27 @@ check("las contraseñas siguen funcionando con la política vigente (login con c
 H = "demo.example.com"
 def libre():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
-subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", tmp + "/k.pem", "-out", tmp + "/c.pem", "-days", "1", "-subj", "/CN=" + H, "-addext", "subjectAltName=DNS:%s,IP:127.0.0.1" % H], check=True, capture_output=True)
+from datetime import datetime, timedelta, timezone
+from ipaddress import ip_address
+from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, H)])
+now = datetime.now(timezone.utc)
+certificate = (
+    x509.CertificateBuilder().subject_name(name).issuer_name(name)
+    .public_key(key.public_key()).serial_number(x509.random_serial_number())
+    .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=1))
+    .add_extension(x509.SubjectAlternativeName([x509.DNSName(H), x509.IPAddress(ip_address("127.0.0.1"))]), critical=False)
+    .sign(key, hashes.SHA256())
+)
+Path(tmp, "k.pem").write_bytes(key.private_bytes(
+    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+))
+Path(tmp, "c.pem").write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
 BP, PP = libre(), libre(); FACT = CF.Factors("admin"); CA = tmp + "/c.pem"; URL = "https://127.0.0.1:%d" % PP
 class Proxy(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"; corte = [False]

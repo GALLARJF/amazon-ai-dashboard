@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.update(
@@ -21,6 +22,14 @@ from backend.login_limit import LoginLimit
 
 
 def main():
+    with patch.object(server.C, "Conector", side_effect=AssertionError("finanzas fuera de alcance")):
+        try:
+            server.amazon_leer("sp-api", "finance_transactions", {})
+        except server.Blocked:
+            pass
+        else:
+            raise AssertionError("El alcance cloud debe denegar transacciones financieras")
+
     limit = LoginLimit()
     assert all(limit.acquire(str(i)) for i in range(limit.concurrency))
     assert not limit.acquire("overflow")
