@@ -55,13 +55,15 @@ class Vigilante:
                 for raiz, _, fs in os.walk(d):
                     for f in fs:
                         p = os.path.join(raiz, f)
-                        try: b = open(p, "rb").read()
+                        try:
+                            with open(p, "rb") as fh: b = fh.read()
                         except OSError: continue
                         self.ficheros.add(os.path.basename(p)); self.vistas = max(self.vistas, n_marcas(b))
+            time.sleep(0.002)  # no acaparar la CPU ni mantener abiertos handles sin FILE_SHARE_DELETE de forma continua
     def __enter__(self): self.t.start(); return self
     def __exit__(self, *a): time.sleep(0.05); self.stop = True; self.t.join()
 TMPW = os.path.join(tmp, "sqltmp"); os.mkdir(TMPW)
-os.environ["TMPDIR"] = TMPW; os.environ["SQLITE_TMPDIR"] = TMPW; tempfile.tempdir = TMPW
+os.environ["TMPDIR"] = os.environ["TEMP"] = os.environ["TMP"] = TMPW; os.environ["SQLITE_TMPDIR"] = TMPW; tempfile.tempdir = TMPW
 dest = os.path.join(tmp, "n1")
 with Vigilante(dest, TMPW) as v: res = RR.descargar(Falsa(), dest)
 check("descarga normal: el vigilante (bucle de lectura de destino y TMPDIR) NO llega a ver ninguna marca de sesión en disco", v.vistas == 0 and bool(v.ficheros), "(ficheros observados: %s)" % sorted(v.ficheros)[:4])
@@ -69,7 +71,7 @@ check("sin ficheros temporales de SQLite en TMPDIR", listar(TMPW) == [], str(lis
 # control negativo: el método anterior (e60e71c: escribir en claro y depurar en disco) SÍ es visto por el mismo vigilante
 d_old = os.path.join(tmp, "viejo"); os.mkdir(d_old, 0o700)
 def metodo_anterior():
-    p = os.path.join(d_old, "x.db.parcial"); fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); os.write(fd, datos); os.close(fd); time.sleep(0.3)
+    p = os.path.join(d_old, "x.db.parcial"); fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600); os.write(fd, datos); os.close(fd); time.sleep(0.3)
     c = sqlite3.connect(p); c.execute("PRAGMA secure_delete=ON"); c.execute("DELETE FROM sessions"); c.commit(); c.execute("VACUUM"); c.close()
 with Vigilante(d_old) as v2: metodo_anterior()
 check("CONTROL NEGATIVO: con el método anterior (parcial en claro) el mismo vigilante SÍ ve las sesiones en disco", v2.vistas == 600, "(%d marcas)" % v2.vistas)
@@ -87,6 +89,10 @@ def volcado(path_or_bytes):
 vo, vn = volcado(datos), volcado(f); dif = [t for t in vo if vo[t] != vn.get(t)]
 check("datos de negocio y cadena de auditoría idénticos al original: solo cambian las sesiones", dif == ["sessions"] and RB.verificar(f)["ok"], "(tablas distintas: %s)" % dif)
 con.close()
+# imagen corrompida por traducción LF->CRLF (lo que hace Windows con os.open sin O_BINARY): se rechaza sin escribir nada
+try: RR.depurar_en_memoria(datos.replace(b"\n", b"\r\n")); _rech = False
+except SystemExit: _rech = True
+check("imagen LF->CRLF (corrupción típica de escritura en texto en Windows) RECHAZADA con error claro", _rech)
 # SIGTERM / SIGKILL en cada fase
 helper = os.path.join(tmp, "helper.py"); open(helper, "w").write(textwrap.dedent('''
     import sys, time, os
@@ -108,9 +114,9 @@ helper = os.path.join(tmp, "helper.py"); open(helper, "w").write(textwrap.dedent
 ''' % (ROOT, ROOT)))
 open(os.path.join(tmp, "datos.bin"), "wb").write(datos)
 for fase in ("antes_de_depurar", "parcial_escrito"):
-    for nombre, sig in (("SIGTERM", signal.SIGTERM), ("SIGKILL", signal.SIGKILL)):
+    for nombre, sig in (("SIGTERM", signal.SIGTERM), ("SIGKILL", getattr(signal, "SIGKILL", signal.SIGTERM))):
         d = os.path.join(tmp, "k_%s_%s" % (fase, nombre)); tmpk = os.path.join(tmp, "tk_%s_%s" % (fase, nombre)); os.mkdir(tmpk)
-        env = dict(os.environ, TMPDIR=tmpk, SQLITE_TMPDIR=tmpk)
+        env = dict(os.environ, TMPDIR=tmpk, TEMP=tmpk, TMP=tmpk, SQLITE_TMPDIR=tmpk)
         p = subprocess.Popen([sys.executable, os.path.join(tmp, "helper.py"), d, os.path.join(tmp, "datos.bin"), sha_srv, fase], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         p.stdout.readline(); time.sleep(0.3); p.send_signal(sig); rc = p.wait(timeout=20)
         resto = listar(d) or []; b = contenido_dir(d, tmpk)
@@ -166,8 +172,8 @@ class FakeWin:
         raise AssertionError(cmd)
 def en_windows(fake):
     RR._es_windows = lambda: True; RR._ejecutar = fake
-def fuera_de_windows(): RR._es_windows = lambda: False; RR._ejecutar = RR_ejecutar_real
-RR_ejecutar_real = RR._ejecutar
+RR_ejecutar_real = RR._ejecutar; RR_es_windows_real = RR._es_windows
+def fuera_de_windows(): RR._es_windows = RR_es_windows_real; RR._ejecutar = RR_ejecutar_real
 # carpeta nueva: se restringe ANTES de escribir ningún fichero y se verifica
 fk = FakeWin(); orden = []; _open = os.open
 os.open = lambda p, *a, **k: (orden.append(("open", os.path.basename(str(p)))), _open(p, *a, **k))[1]

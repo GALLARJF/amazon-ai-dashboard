@@ -24,3 +24,11 @@ Requisitos: Windows 10/11, Python ≥3.11, repositorio en la rama del PR #10. Us
 7. Carpetas sincronizadas (OneDrive/Dropbox/red): **no usar** como destino sin cifrar el respaldo antes con `tools/copia_externa.py`.
 
 Registrar en el PR: versión de Windows, salida de `icacls` (sin nombres reales si se prefiere anonimizar), versión de Python y resultado de cada paso.
+
+
+## Batería única de validación (PowerShell)
+
+Desde la raíz de la app: `powershell -ExecutionPolicy Bypass -File tools\validacion_windows_respaldo.ps1`. Usa solo datos sintéticos bajo `%TEMP%`, sin red ni credenciales; ejecuta `tests/diagnostico_respaldo_sqlite.py` (etapas aisladas), las suites `respaldo_remoto_cierre_test.py` y `respaldo_remoto_h1_test.py`, comprueba ACL real con icacls (aceptar carpeta restringida, rechazar carpeta accesible a `Todos`, retirar el permiso temporal) y escribe un informe sin secretos. Requiere `openssl` en PATH para la suite h1. Estado: **pendiente de ejecución real en Windows**.
+
+### Diagnóstico del fallo `database disk image is malformed`
+Causa probable (hipótesis; hecho = reproducible en Linux): el control negativo del test escribía la imagen con `os.open` sin `O_BINARY`; el CRT de Windows traduce LF→CRLF y corrompe la base. `tools/respaldo_remoto.py` ya usa `O_BINARY` y rechaza imágenes CRLF.
