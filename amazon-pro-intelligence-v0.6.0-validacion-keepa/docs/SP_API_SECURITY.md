@@ -19,6 +19,8 @@ Cambios para revisión y validación en staging. El entorno de ensayo debe usar 
 
 Desde el directorio de la aplicación ejecutar `python tests/spapi_controls_test.py` en un entorno sin credenciales de integraciones. Complementar con `viewer_test.py`, `api_test.py`, `v070_security_test.py` y `v100_persistencia_test.py`. En el servicio de prueba confirmar el SHA en el historial, revisar `/healthz`, redirección HTTP, HSTS, ausencia de sesión por defecto y denegación de escritura. Para validar el flujo autenticado usar una cuenta de prueba de staging con custodia aprobada.
 
+`python tests/perimetro_cloud_test.py` (cloud sin staging, con MFA) comprueba el alcance `getCatalogItem` (lista de ASIN vacía rechaza todo, solo Amazon España y `summaries`) y el perímetro: sin sesión solo responden `/healthz`, `/api/me` (`{user:null}`) y los estáticos; `/api/status` exige sesión y, fuera de staging, administrador. Workflow `.github/workflows/security-ci.yml` (Python 3.12, `cryptography==51.0.1`, sin secretos ni red). Matriz de región y transferencias: `docs/MATRIZ_FRANKFURT.md`.
+
 Ejecutar `python tests/spapi_mfa_test.py` con cuentas y base desechables. Staging sin configuración MFA conserva el visor de demostración con datos sintéticos. Con factores configurados entra en modo estricto para todas las cuentas. En cloud fuera de staging, la ausencia de factor impide acceder aunque la contraseña sea correcta.
 
 ## Alta y recuperación de MFA

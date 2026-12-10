@@ -1,0 +1,51 @@
+name: security-ci
+# Pruebas de seguridad SP-API, perímetro, MFA, copias cifradas y respaldo. Solo datos y TOTP sintéticos: sin secretos, sin red externa, sin SMTP, sin SP-API.
+on:
+  pull_request:
+    paths: ["amazon-pro-intelligence-v0.6.0-validacion-keepa/**", ".github/workflows/security-ci.yml"]
+  push:
+    branches: [security/sp-api-controls]
+    paths: ["amazon-pro-intelligence-v0.6.0-validacion-keepa/**", ".github/workflows/security-ci.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: amazon-pro-intelligence-v0.6.0-validacion-keepa
+jobs:
+  seguridad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Dependencias de operaciones (versión fijada)
+        run: |
+          python -m pip install -r requirements-ops.txt jsonschema
+          python -c "import cryptography,sys; assert cryptography.__version__=='51.0.1', cryptography.__version__; print(sys.version.split()[0], cryptography.__version__)"
+      - name: Entorno sin credenciales
+        run: |
+          if env | grep -E '^(AMAZON_PRO_|KEEPA|OPENAI|ANTHROPIC|H10_)' ; then echo "variables de integración presentes: abortar"; exit 1; fi
+      - name: SP-API, perímetro, MFA y sesiones
+        run: |
+          python tests/spapi_controls_test.py
+          python tests/perimetro_cloud_test.py
+          python tests/spapi_mfa_test.py
+          python tests/v070_security_test.py
+          python tests/viewer_test.py
+          python tests/envfile_test.py
+      - name: Alertas y registro
+        run: |
+          python tests/alert_access_test.py
+          python tests/alert_channel_test.py
+      - name: Persistencia, respaldo y restauración cifrada
+        run: |
+          python tests/v100_persistencia_test.py
+          python tests/v100_respaldo_cloud_test.py
+          python tests/respaldo_remoto_cierre_test.py
+          python tests/respaldo_remoto_h1_test.py
+          python tests/diagnostico_respaldo_sqlite.py
+          python -m tools.ensayo_seguridad
+          python -m tools.ensayo_incidente_spapi

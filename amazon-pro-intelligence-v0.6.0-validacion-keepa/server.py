@@ -354,6 +354,12 @@ class H(BaseHTTPRequestHandler):
         if not self._local_origin_ok():
             return self._json({"error": "origen no permitido"}, 403)
         if path == "/api/status":
+            if CLOUD:   # exposición pública ≠ acceso sin autenticar: el estado de conectores (nombres de variables ausentes) exige sesión; fuera de staging, administrador
+                _s = APP["store"].session(self._token())
+                if not _s:
+                    return self._json({"error": "sesión requerida"}, 401)
+                if not STAGING and _s["role"] != "admin":
+                    return self._json({"error": "solo administrador"}, 403)
             return self._json(status())
         if path.startswith("/api/"):
             return self._api_get(path, q)
