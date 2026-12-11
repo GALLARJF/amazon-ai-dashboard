@@ -1086,6 +1086,9 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
 
 if __name__ == "__main__":
     os.umask(0o077)
+    from backend import arranque as _ARR
+    _rechazo = _ARR.exigir(os.environ)   # fail-closed ANTES de crear carpetas, abrir la base o el puerto
+    if _rechazo: sys.exit(_rechazo)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT") or 8765)
     os.makedirs(os.path.join(ROOT, "data"), exist_ok=True)
     if CLOUD and len(os.environ.get("AMAZON_PRO_ADMIN_PASSWORD") or "") < 12:

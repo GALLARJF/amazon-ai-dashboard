@@ -20,17 +20,26 @@ Región nueva (`region: frankfurt`) y disco nuevo; secretos recreados en el pane
 
 Servicio Starter y disco adicionales durante la transición, tráfico saliente y posible dominio. **No se estiman cifras**: confirmarlas en el panel de Render antes de aprobar. Coste de oportunidad: horas de operación y ensayo.
 
-## 4. Migración cifrada de SQLite
+## 4. Migración cifrada de SQLite (clave privada NUNCA en el servicio)
 
-1. En el servicio actual, generar copia con el mecanismo existente: `python -m tools.copia_externa create --db BASE --archive COPIA.aht --key PUBLICA.pem` (AES-256-GCM + RSA-OAEP, sesiones eliminadas, límite 64 MiB). No usar la descarga en claro.
-2. Calcular y registrar el SHA-256 por separado. Transferir solo el archivo cifrado.
-3. En el servicio nuevo (recién creado, sin tráfico): `restore --db NUEVA.db --archive COPIA.aht --key PRIVADA.pem --sha256 HASH`; la herramienta verifica hash, etiqueta, estructura SQLite y cadena de auditoría y exige destino nuevo.
-4. Arrancar con MFA y secretos nuevos: la restauración gestionada revoca sesiones y bloquea los TOTP de la ventana actual; confirmar login con contraseña + TOTP.
-5. Borrado seguro de las copias intermedias tras validar.
+**Contradicción resuelta:** la versión anterior de este plan restauraba en el servicio nuevo con `PRIVADA.pem`, lo que obligaba a poner la clave privada en Render. Queda **prohibido**. La descifra una **estación de confianza en España** (equipo del custodio, disco cifrado); al servicio nuevo solo llega la base ya verificada, por TLS y con sesión admin + MFA, mediante el mecanismo de restauración pendiente que ya existe.
+
+Pasos (cada uno, salvo el 0, probado con datos sintéticos en `tests/migracion_segura_test.py`; el flujo TLS+MFA de subida en `tests/respaldo_remoto_h1_test.py`):
+
+0. Antes: el custodio genera en la estación el par RSA ≥3072 con frase (`PRIVADA.pem` cifrada); solo `PUBLICA.pem` sale de la estación. Congelar escritura en Oregón (RPO=0 respecto al corte).
+1. En el servicio actual (shell/estación con acceso): `python -m tools.copia_externa create --db BASE --archive COPIA.aht --key PUBLICA.pem` (AES-256-GCM + RSA-OAEP-SHA256, sesiones eliminadas, límite 64 MiB, permisos 0600). Nunca la descarga en claro.
+2. Calcular el SHA-256 de `COPIA.aht` y comunicarlo por **canal distinto** al del archivo. Transferir solo el archivo cifrado a la estación.
+3. En la estación: `python -m tools.copia_externa restore --db NUEVA.db --archive COPIA.aht --key PRIVADA.pem --sha256 HASH` (pide la frase). Rechaza SHA incorrecto, archivo alterado, clave equivocada o destino existente, sin dejar base parcial. Usar un directorio de trabajo local del custodio, no sincronizado con Drive/nube.
+4. En la estación: `python tools/verificar_migracion.py BASE_ORIGEN.db NUEVA.db` debe dar OK (integridad SQLite, cadena de auditoría, 0 sesiones, mismos recuentos por tabla y misma cabeza de auditoría). Si hay diferencias (p. ej. escrituras posteriores a la copia): NO continuar; repetir con escritura congelada.
+5. Arrancar el servicio nuevo (Frankfurt, MFA obligatorio) con **secretos y factores TOTP nuevos** (no copiados del antiguo). Subir `NUEVA.db` con `python tools/respaldo_remoto.py subir https://SERVICIO_NUEVO --usuario admin --archivo NUEVA.db --ca ...` (solo https). El servicio valida hash, integridad y auditoría y deja la restauración pendiente; al reiniciar se aplica, se revocan las sesiones y se bloquea la ventana TOTP en curso.
+6. Rotar de inmediato contraseñas (`AMAZON_PRO_ROTATE` con secreto nuevo en el panel) y confirmar que el TOTP antiguo y las contraseñas del origen ya no entran. Ejecutar `verificar_migracion.py` también contra la base del servicio nuevo (copia descargada por el flujo cifrado).
+7. Borrado seguro de intermedios en la estación (`NUEVA.db`, copias) tras la aceptación; **conservar la clave privada y el archivo cifrado** el periodo de rollback.
+
+Controles probados: la clave privada y la frase no existen en el entorno ni en ningún fichero del servicio nuevo; el archivo cifrado no contiene datos en claro, cabecera SQLite ni tokens de sesión; sin residuos en el directorio temporal; una base corrupta se rechaza antes de quedar pendiente y deja el destino intacto; el origen no se modifica en ningún paso; una escritura posterior a la copia es detectada (no hay pérdida silenciosa). **No probado (requiere entorno real):** cifrado de disco de la estación y del volumen de Render, tiempos reales (RTO), conducta de Render con volúmenes.
 
 ## 5. Custodia de claves
 
-La clave RSA privada permanece cifrada y **fuera del servidor y de Drive**, en custodia nominal en España (custodio y suplente por designar). Los factores TOTP y contraseñas se regeneran para el entorno nuevo; no se copian del antiguo. Rotar las credenciales del entorno de Oregón al cerrarlo.
+`PRIVADA.pem` (cifrada con frase) permanece **fuera del servidor y de Drive**, en la estación del custodio en España (custodio y suplente por designar: decisión de José Gallardo). La frase se guarda por separado de la clave. Los factores TOTP y contraseñas se regeneran para el entorno nuevo; no se copian del antiguo. Rotar las credenciales de Oregón al cerrarlo.
 
 ## 6. Validación de integridad
 

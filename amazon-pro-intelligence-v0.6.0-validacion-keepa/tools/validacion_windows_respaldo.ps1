@@ -18,7 +18,7 @@ Set-Location $app
 Log "== Versiones =="
 if ($env:GITHUB_ACTIONS -eq "true") { Log "ENTORNO: Windows en GitHub Actions (CI). NO sustituye a la verificación en el ordenador real del operador." } else { Log "ENTORNO: ordenador del operador (ejecución local)." }
 Log ("Windows: " + [Environment]::OSVersion.VersionString)
-Log ("git commit: " + (git rev-parse HEAD 2>&1))
+if ($env:AHT_COMMIT_VERIFICADO) { Log ("commit verificado (descarga por SHA): " + $env:AHT_COMMIT_VERIFICADO) } else { Log ("git commit: " + (git rev-parse HEAD 2>&1)) }
 $py = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $py) { Log "FAIL python no está en PATH"; exit 2 }
 Log (& python -c "import sys,sqlite3;print('python',sys.version.split()[0],'| sqlite',sqlite3.sqlite_version)")

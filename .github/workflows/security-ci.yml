@@ -21,13 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3 (Node 24)
         with: { persist-credentials: false }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0 (Node 24)
         with: { python-version: "3.12" }
       - name: "FASE 1 · Dependencias (única fase con red)"
         run: |
-          python -m pip install -r requirements-ci.txt
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci-hashes.txt
           python -c "import cryptography,sys; assert cryptography.__version__=='51.0.1', cryptography.__version__; print(sys.version.split()[0], cryptography.__version__)"
       - name: "FASE 2a · Entorno sin variables de integración (nunca imprime valores)"
         run: |
@@ -52,6 +52,8 @@ jobs:
           tools/ci_sin_red.sh python tests/v070_security_test.py
           tools/ci_sin_red.sh python tests/viewer_test.py
           tools/ci_sin_red.sh python tests/envfile_test.py
+          tools/ci_sin_red.sh python tests/arranque_failclosed_test.py
+          tools/ci_sin_red.sh python tests/plantilla_frankfurt_test.py
       - name: "FASE 3c · Alertas y registro"
         run: |
           tools/ci_sin_red.sh python tests/alert_access_test.py
@@ -63,6 +65,7 @@ jobs:
           tools/ci_sin_red.sh python tests/respaldo_remoto_cierre_test.py
           tools/ci_sin_red.sh python tests/respaldo_remoto_h1_test.py
           tools/ci_sin_red.sh python tests/diagnostico_respaldo_sqlite.py
+          tools/ci_sin_red.sh python tests/migracion_segura_test.py
           tools/ci_sin_red.sh python -m tools.ensayo_seguridad
           tools/ci_sin_red.sh python -m tools.ensayo_incidente_spapi
       - name: "FASE 4 · Las pruebas no han modificado ni añadido artefactos al repositorio"
@@ -75,13 +78,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3 (Node 24)
         with: { persist-credentials: false }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0 (Node 24)
         with: { python-version: "3.12" }
       - name: "FASE 1 · Dependencias (única fase con red)"
         shell: pwsh
-        run: python -m pip install -r requirements-ci.txt
+        run: python -m pip install --require-hashes --only-binary=:all: -r requirements-ci-hashes.txt
       - name: "FASE 2 · Entorno sin variables de integración"
         shell: pwsh
         run: |
@@ -98,4 +101,14 @@ jobs:
           python tests/sin_red_guard_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./tools/validacion_windows_respaldo.ps1 -ExigirVersiones
+          exit $LASTEXITCODE
+      - name: "FASE 4 · Procedimiento del operador: análisis sintáctico y ejecución de extremo a extremo contra ESTE commit (descarga por SHA, entorno propio)"
+        shell: pwsh
+        working-directory: .
+        run: |
+          $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1", [ref]$null, [ref]$e)
+          if ($e) { $e | ForEach-Object { Write-Host $_ }; exit 1 }
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          $sha = "${{ github.event.pull_request.head.sha || github.sha }}"
+          ./amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1 -Commit $sha
           exit $LASTEXITCODE

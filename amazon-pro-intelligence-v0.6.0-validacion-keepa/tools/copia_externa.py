@@ -29,6 +29,8 @@ def _read(path, limit):
 
 def _publish(source, target):
     """Write-once atomic publication on the local operator filesystem."""
+    if os.name != "nt":
+        os.chmod(source, 0o600)  # la copia y la base restaurada nunca nacen legibles por otros usuarios, con independencia del umask
     if os.name == "nt":
         os.rename(source, target)
     else:
