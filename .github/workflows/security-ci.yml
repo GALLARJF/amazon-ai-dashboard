@@ -84,7 +84,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: "FASE 1 · Dependencias (única fase con red)"
         shell: pwsh
-        run: python -m pip install --require-hashes --only-binary=:all: -r requirements-ci-hashes.txt
+        run: python -m pip install --require-hashes --only-binary ":all:" -r requirements-ci-hashes.txt
       - name: "FASE 2 · Entorno sin variables de integración"
         shell: pwsh
         run: |
