@@ -13,7 +13,7 @@ Alcance: controles de seguridad SP-API cloud. Estados: **Verificado** (prueba au
 | `/api/status` exige sesión (admin fuera de staging) | `server.py do_GET` | 0ac4f4b | `perimetro_cloud_test`, matriz RBAC | Verificado | Solo en la rama | José Gallardo | — |
 | RBAC por perfil, sesión expirada/revocada, CSRF | matriz de 67 comprobaciones | 232a538 | `tests/rbac_mfa_matriz_test.py` | Verificado | Solo en la rama | José Gallardo | Revisión de permisos por ruta y cuenta antes de datos reales (`SP_API_SECURITY.md`) |
 | MFA ausente/vacío/inválido/correcto en cloud | `load_factors`, `Store(require_mfa)` | 232a538 | `rbac_mfa_matriz_test` (sección A) | Verificado: ausente o vacío = nadie entra; inválido = el arranque falla | Solo en la rama | José Gallardo | `AMAZON_PRO_MFA_CONFIG` por crear en el panel de producción |
-| Respaldo remoto sin sesiones, en memoria, ACL/permisos | `tools/respaldo_remoto.py` | e60e71c, 6c6262c, e105a47 | cierre (38), h1 (38), diagnóstico (8) | Verificado en Linux; **Windows real pendiente** | Solo en la rama | José Gallardo | Ejecutar la batería en el ordenador del operador |
+| Respaldo remoto sin sesiones, en memoria, ACL/permisos | `tools/respaldo_remoto.py` | e60e71c, 6c6262c, e105a47 | cierre (38), h1 (38), diagnóstico (8) | Verificado en Linux y en **Windows de GitHub Actions** (run 48677818145: cierre 40, h1 30, diagnóstico 8/8, ACL real con icacls); **ordenador real del operador pendiente** | Solo en la rama | José Gallardo | Ejecutar la batería en el ordenador del operador |
 | Copia externa cifrada y restauración | `tools/copia_externa.py` | anterior a a3f00d6 | `tools.ensayo_seguridad` | Verificado con datos sintéticos | Sin uso real | José Gallardo | Cuenta/carpeta de Drive y clave privada sin designar |
 | Alertas y canal | `backend/security_monitor.py` | 0624285 | `alert_access`, `alert_channel` | Verificado solo con SMTP simulado | **Sin entrega real verificada** | José Gallardo | SMTP real y destinatarios |
 | Ensayo de incidente (revocación simulada, recuperación) | `tools/ensayo_incidente_spapi.py` | f2d1652 | ensayo | Verificado (sintético) | — | José Gallardo | — |
@@ -25,7 +25,7 @@ Alcance: controles de seguridad SP-API cloud. Estados: **Verificado** (prueba au
 | CI sin secretos reales; comprobación que no imprime valores | `tools/ci_comprobar_entorno.py` | 232a538 | `tests/ci_entorno_test.py` (centinelas) | Verificado | Activo en el PR | José Gallardo | — |
 | Pruebas sin salida a Internet (namespace de red + guarda Python) | `tools/ci_sin_red.sh`, `tests/_sin_red` | 232a538 | `tests/sin_red_guard_test.py`, paso FASE 2b | Ver run de Actions | Activo en el PR | José Gallardo | — |
 | Acciones fijadas por SHA; dependencias exactas | workflow, `requirements-ci.txt` | 232a538 | revisión | Parcial: sin hashes de paquetes | Activo | José Gallardo | `--require-hashes` pendiente |
-| Windows en CI (batería PowerShell, Python 3.12, cryptography 51.0.1) | job `seguridad-windows` | 232a538 | Ver run de Actions | Ver run; **no equivale al ordenador del operador** | Activo en el PR | José Gallardo | Verificación real |
+| Windows en CI (batería PowerShell, Python 3.12, cryptography 51.0.1) | job `seguridad-windows` | 7b9ff05 | Run 48677818145 | **TODO PASS**; defecto hallado y corregido (alias SDDL «LA»); **no equivale al ordenador del operador** | Activo en el PR | José Gallardo | Verificación real |
 | Pruebas no añaden artefactos al repositorio | FASE 4 del workflow | 232a538 | `git status --porcelain` limpio | Ver run | Activo | José Gallardo | — |
 
 ## C. Infraestructura
