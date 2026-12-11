@@ -93,6 +93,10 @@ con.close()
 try: RR.depurar_en_memoria(datos.replace(b"\n", b"\r\n")); _rech = False
 except SystemExit: _rech = True
 check("imagen LF->CRLF (corrupción típica de escritura en texto en Windows) RECHAZADA con error claro", _rech)
+# «LA» (Administrador integrado, RID 500) en el SDDL: es el propio usuario si su SID acaba en -500; en cualquier otro caso es un tercero
+_sd = "O:LAG:LAD:PAI(A;OICI;FA;;;LA)(A;OICI;FA;;;SY)"
+check("SDDL con «LA»: aceptado si el usuario actual es el Administrador integrado (RID 500)", RR.acl_infractores(_sd, "S-1-5-21-1-2-3-500") == [])
+check("SDDL con «LA»: rechazado si el usuario actual NO es RID 500", RR.acl_infractores(_sd, "S-1-5-21-1-2-3-1001") == ["LA"])
 # SIGTERM / SIGKILL en cada fase
 helper = os.path.join(tmp, "helper.py"); open(helper, "w").write(textwrap.dedent('''
     import sys, time, os

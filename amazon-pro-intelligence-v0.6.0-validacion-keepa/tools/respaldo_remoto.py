@@ -52,6 +52,7 @@ def acl_infractores(sddl, sid_usuario):
         campos = ace.split(";")
         if len(campos) < 6 or campos[0] not in ("A", "OA", "XA"): continue   # solo ACE de permiso; las de denegación no amplían acceso
         sid = _ALIAS_SDDL.get(campos[5], campos[5])
+        if sid == "LA" and sid_usuario.endswith("-500"): continue   # «LA» = cuenta Administrador integrada (RID 500): SDDL la abrevia; si ES el usuario actual, es él mismo (no un tercero)
         if sid not in permitidos and campos[2] != "": malos.append(sid)
     return malos
 

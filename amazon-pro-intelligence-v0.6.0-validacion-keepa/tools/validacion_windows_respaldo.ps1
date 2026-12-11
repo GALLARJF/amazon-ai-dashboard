@@ -34,8 +34,10 @@ $o = & python tests\diagnostico_respaldo_sqlite.py 2>&1; Log ($o | Out-String); 
 
 Log "== 2. Suites de respaldo =="
 foreach ($t in "tests\respaldo_remoto_cierre_test.py", "tests\respaldo_remoto_h1_test.py") {
-  $o = & python $t 2>&1; $o | Where-Object { $_ -match "^(FAIL|Traceback|\w*Error)" } | ForEach-Object { Log $_ }
-  Paso $t ($LASTEXITCODE -eq 0) ("(" + (($o | Select-String "^OK").Count) + " OK)")
+  $o = & python $t 2>&1; $rc = $LASTEXITCODE; $lineas = @($o | Out-String -Stream)
+  $lineas | Where-Object { $_ -match "^(FAIL|Traceback|\w*Error)" } | ForEach-Object { Log $_ }
+  if ($rc -ne 0) { Log "--- últimas 30 líneas de $t (diagnóstico, sin secretos) ---"; $lineas | Select-Object -Last 30 | ForEach-Object { Log $_ } }
+  Paso $t ($rc -eq 0) ("(" + (@($lineas | Where-Object { $_ -match "^OK" }).Count) + " OK)")
 }
 
 Log "== 2b. Restauración cifrada, integridad SQLite, invalidación de sesiones y revocación simulada =="
