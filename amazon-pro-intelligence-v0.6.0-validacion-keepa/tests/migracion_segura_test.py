@@ -69,7 +69,10 @@ mjson = json.dumps(MAN); check("el manifiesto no contiene datos de negocio ni to
 VM.comprobar_manifiesto(MAN, CLAVE_M)
 vm = VM.verificar(MAN, nueva); check("verificar_migracion: restaurado = corte autenticado del origen (sin transferir BASE_ORIGEN.db)", vm["ok"], vm["problemas"])
 mfile = os.path.join(estacion_d, "MANIFIESTO.json"); open(mfile, "w").write(mjson)
-rc = VM.main(["verificar", "--manifiesto", mfile, "--clave", kfile, "--db", nueva]); check("CLI verificar: código 0", rc == 0)
+import contextlib as _cl, io as _io0
+_b0 = _io0.StringIO()
+with _cl.redirect_stdout(_b0): rc = VM.main(["verificar", "--manifiesto", mfile, "--clave", kfile, "--db", nueva])
+check("CLI verificar: código 0", rc == 0, "rc=%s salida=%s" % (rc, " ".join(_b0.getvalue().split())[:400]))   # si falla, el mensaje real viaja en la línea FAIL (sin secretos: solo problemas/tipos de error)
 # ---- 5. SUBIDA al servicio nuevo: el servicio recibe SOLO la base ya descifrada (por TLS) y valida; nunca ve la clave ----
 nuevo_db = os.path.join(nuevo_d, "amazon_pro.db"); data = open(nueva, "rb").read()
 g = RB.guardar_pendiente(nuevo_db, data, hashlib.sha256(data).hexdigest()); check("el servicio nuevo valida (hash, integridad, auditoría) y deja la restauración PENDIENTE", g.get("pendiente") is True)

@@ -43,7 +43,7 @@ $o = & python tests\diagnostico_respaldo_sqlite.py 2>&1; Log ($o | Out-String); 
 Log "== 2. Suites de respaldo =="
 foreach ($t in "tests\respaldo_remoto_cierre_test.py", "tests\respaldo_remoto_h1_test.py", "tests\migracion_segura_test.py") {
   $o = & python $t 2>&1; $rc = $LASTEXITCODE; $lineas = @($o | Out-String -Stream)
-  $lineas | Where-Object { $_ -match "^(FAIL|Traceback|\w*Error)" } | ForEach-Object { Log $_ }
+  $lineas | Where-Object { $_ -match "^(FAIL|Traceback|\w*Error)|\bproblemas\b|\bsalida=" } | ForEach-Object { Log $_ }   # incluye el detalle (problemas/salida) de los check que fallan
   if ($rc -ne 0) { Log "--- últimas 30 líneas de $t (diagnóstico, sin secretos) ---"; $lineas | Select-Object -Last 30 | ForEach-Object { Log $_ } }
   Paso $t ($rc -eq 0) ("(" + (@($lineas | Where-Object { $_ -match "^OK" }).Count) + " OK)")
 }
