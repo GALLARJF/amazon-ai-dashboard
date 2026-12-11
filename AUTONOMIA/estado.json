@@ -78,7 +78,7 @@
    "creado": "2026-11-17T02:22:27Z",
    "nota": "ciclo: {\"hallazgos\": []}",
    "cada_horas": 6.0,
-   "actualizado": "2026-11-29T20:04:26Z"
+   "actualizado": "2026-12-11T16:04:01Z"
   },
   {
    "id": "OBJ-009",
@@ -857,6 +857,11 @@
    "t": "2026-11-29T20:04:26Z",
    "objetivo": "OBJ-008",
    "segundos": 0.2
+  },
+  {
+   "t": "2026-12-11T16:04:01Z",
+   "objetivo": "OBJ-008",
+   "segundos": 0.3
   }
  ],
  "conexiones": [
@@ -1236,10 +1241,15 @@
    "ts": 1795982666.0763304,
    "t": "2026-11-29T20:04:26Z",
    "objetivo": "OBJ-008"
+  },
+  {
+   "ts": 1797005041.573295,
+   "t": "2026-12-11T16:04:01Z",
+   "objetivo": "OBJ-008"
   }
  ],
  "fallos_consecutivos": 0,
- "actualizado": "2026-11-29T20:04:26Z",
+ "actualizado": "2026-12-11T16:04:01Z",
  "auditoria": {
   "t": "2026-11-17T16:21:53Z",
   "ok": true,

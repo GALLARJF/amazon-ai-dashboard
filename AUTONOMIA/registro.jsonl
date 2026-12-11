@@ -148,3 +148,6 @@
 {"t": "2026-11-29T20:04:26Z", "e": "OBJETIVO_REABIERTO", "d": {"id": "OBJ-008"}, "p": "8912ee135b7e8a5581121d2876949917f335cd37d9a92c42fd08e91638b531b7", "h": "2c947dc8f4393fa5cac617a01fb98b23d84ada278c72712fb33dfa4d871070a6"}
 {"t": "2026-11-29T20:04:26Z", "e": "OBJETIVO_INICIO", "d": {"id": "OBJ-008"}, "p": "2c947dc8f4393fa5cac617a01fb98b23d84ada278c72712fb33dfa4d871070a6", "h": "b662e94a1cd3bc64e898357fd2f0badf3e21e65badb53f57de1a42dab103c0f9"}
 {"t": "2026-11-29T20:04:26Z", "e": "CICLO", "d": {"objetivo": "OBJ-008"}, "p": "b662e94a1cd3bc64e898357fd2f0badf3e21e65badb53f57de1a42dab103c0f9", "h": "e37689b94fd4eb5ce3d42ca0bf68a61be41d41f4fa7900271cadb70586b68933"}
+{"t": "2026-12-11T16:04:01Z", "e": "OBJETIVO_REABIERTO", "d": {"id": "OBJ-008"}, "p": "e37689b94fd4eb5ce3d42ca0bf68a61be41d41f4fa7900271cadb70586b68933", "h": "962173b101ae1ef40965882daed02683f04c6e3bbee0e923e694d91d606ae080"}
+{"t": "2026-12-11T16:04:01Z", "e": "OBJETIVO_INICIO", "d": {"id": "OBJ-008"}, "p": "962173b101ae1ef40965882daed02683f04c6e3bbee0e923e694d91d606ae080", "h": "7574a4b06007e97bf8d0aded913e21fa265ae174a85c88b4ebb9a282fa915a37"}
+{"t": "2026-12-11T16:04:01Z", "e": "CICLO", "d": {"objetivo": "OBJ-008"}, "p": "7574a4b06007e97bf8d0aded913e21fa265ae174a85c88b4ebb9a282fa915a37", "h": "dfca2f9005f5913deea0dc0b2a45593dc614a7face61b8068b59fd28fffcbb78"}
