@@ -34,4 +34,20 @@ check("con host válido y MFA con factor admin, el arranque es admisible", ARR.e
 for f in ("render.yaml", "render.staging.yaml"):
     t = open(os.path.join(ROOT, f), encoding="utf-8").read()
     check("%s no menciona Frankfurt (los servicios vigentes no se han modificado de región)" % f, "frankfurt" not in t.lower())
+
+# ---- Entrypoint real y procedimiento manual de despliegue (sin desplegar) ----
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import comprobar_despliegue as CD
+df = open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8").read()
+check("el contenedor arranca por el entrypoint real (`python server.py`) sin ENTRYPOINT alternativo", re.search(r'^CMD \["python", "server.py"\]\s*$', df, re.M) and "ENTRYPOINT" not in df)
+check("ni la plantilla ni los blueprints vigentes redefinen el comando de arranque", not re.search(r"startCommand|dockerCommand", T + open(os.path.join(ROOT, "render.yaml"), encoding="utf-8").read() + open(os.path.join(ROOT, "render.staging.yaml"), encoding="utf-8").read()))
+SHA = "a" * 40; OTRO = "b" * 40
+lleno = T.replace("<RAMA_DE_DESPLIEGUE_APROBADA>", "release/aprobada").replace("<SHA_COMPLETO_40_CARACTERES>", SHA)
+check("plantilla sin rellenar: el procedimiento la rechaza (marcadores)", any("marcadores" in x for x in CD.comprobar(T, SHA, "release/aprobada", SHA)))
+check("plantilla rellenada + cabeza de rama = SHA aprobado: sin problemas", CD.comprobar(lleno, SHA, "release/aprobada", SHA) == [], CD.comprobar(lleno, SHA, "release/aprobada", SHA))
+check("la rama avanzó tras la aprobación (cabeza ≠ SHA): RECHAZADO (la plantilla no fija el commit)", any("NO es el commit aprobado" in x for x in CD.comprobar(lleno, SHA, "release/aprobada", OTRO)))
+check("rama de la plantilla distinta de la aprobada: rechazado", any("rama de la plantilla" in x for x in CD.comprobar(lleno, SHA, "otra", SHA)))
+check("SHA abreviado: rechazado", any("40 caracteres" in x for x in CD.comprobar(lleno, "abc1234", "release/aprobada", SHA)))
+check("plantilla con un secreto con valor: rechazada", CD.comprobar(lleno.replace("- key: AMAZON_PRO_MFA_CONFIG\n        sync: false", "- key: AMAZON_PRO_MFA_CONFIG\n        value: x"), SHA, "release/aprobada", SHA) != [])
+check("plantilla con IA abierta: rechazada", any("AMAZON_PRO_AI_ENABLE" in x for x in CD.comprobar(lleno.replace('key: AMAZON_PRO_AI_ENABLE              # IA desactivada inicialmente\n        value: "0"', 'key: AMAZON_PRO_AI_ENABLE\n        value: "1"'), SHA, "release/aprobada", SHA)))
 print("%d/%d OK" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)

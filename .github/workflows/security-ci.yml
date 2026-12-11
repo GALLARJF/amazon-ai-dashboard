@@ -102,13 +102,36 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./tools/validacion_windows_respaldo.ps1 -ExigirVersiones
           exit $LASTEXITCODE
-      - name: "FASE 4 · Procedimiento del operador: análisis sintáctico y ejecución de extremo a extremo contra ESTE commit (descarga por SHA, entorno propio)"
+      - name: "FASE 4a · Procedimiento del operador contra ESTE commit con entorno heredado hostil (centinelas): saneado, PASS e informe sin valores"
         shell: pwsh
         working-directory: .
+        env:
+          AMAZON_PRO_ADMIN_PASSWORD: CENTINELA_NO_REAL_9f3a1c
+          AMAZON_PRO_PUBLIC_HOST: centinela.invalid
+          AMAZON_PRO_STAGING: "1"
+          AWS_SECRET_ACCESS_KEY: CENTINELA_NO_REAL_9f3a1c
         run: |
           $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1", [ref]$null, [ref]$e)
           if ($e) { $e | ForEach-Object { Write-Host $_ }; exit 1 }
           $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
           $sha = "${{ github.event.pull_request.head.sha || github.sha }}"
           ./amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1 -Commit $sha
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $r = Get-ChildItem $env:TEMP -Filter "AHT_VALIDACION_RESULTADO_*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+          $t = Get-Content $r.FullName -Raw
+          if ($t -match "CENTINELA") { Write-Host "ALERTA: un valor centinela llegó al informe"; exit 1 }
+          if ($t -notmatch "AMAZON_PRO_ADMIN_PASSWORD") { Write-Host "ALERTA: el informe no registra el nombre de la variable retirada"; exit 1 }
+          if (Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*") { Write-Host "ALERTA: quedó entorno temporal"; exit 1 }
+          Write-Host "saneado, informe sin valores y limpieza completa"
+      - name: "FASE 4b · Fallo temprano (SHA inexistente): informe FAIL con motivo comprensible y sin residuos"
+        shell: pwsh
+        working-directory: .
+        run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          ./amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1 -Commit ("0" * 40)
+          if ($LASTEXITCODE -eq 0) { Write-Host "ALERTA: debía fallar"; exit 1 }
+          $r = Get-ChildItem $env:TEMP -Filter "AHT_VALIDACION_RESULTADO_*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+          $t = Get-Content $r.FullName -Raw
+          if ($t -notmatch "resultado: FAIL" -or $t -notmatch "No se pudo descargar") { Write-Host $t; exit 1 }
+          if (Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*") { Write-Host "ALERTA: quedó entorno temporal"; exit 1 }
+          Write-Host "fallo temprano con informe y limpieza"; exit 0

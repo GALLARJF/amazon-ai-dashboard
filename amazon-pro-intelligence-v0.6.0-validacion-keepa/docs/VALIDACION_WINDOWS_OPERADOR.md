@@ -7,6 +7,11 @@
 - **No** toca tu instalación de Python, tus carpetas, la aplicación en uso, secretos, Amazon, SMTP ni Render. Al terminar borra todo menos el informe.
 - Requisitos: Python 3.12 instalado (`py -3.12`) y Git para Windows (aporta `openssl`). Si falta algo, lo dice y no modifica nada.
 
+- **Entorno saneado:** antes de las pruebas se retiran las variables heredadas de credenciales/integración/intérprete/proxy (`AMAZON_PRO_*`, `AWS_*`, `PYTHON*`, `PIP_*`, proxies…); el informe lista solo sus **nombres**.
+- **Siempre informe y limpieza:** si falla antes de empezar (falta Python, SHA inexistente, sin Internet) se escribe igualmente un informe `FAIL` con el motivo y se borra el entorno temporal; si el borrado fallara, el informe lo dice.
+- Probado en el Windows de CI: ejecución completa con variables centinela hostiles (no llegan al informe) y fallo temprano con SHA inexistente.
+- **Aún no se te pide ejecutarlo** hasta que el cierre de auditoría (READY_FOR_AUDIT) lo confirme.
+
 ## Qué hacer
 1. Abre **PowerShell** (no hace falta ser administrador).
 2. Pega el bloque de abajo **sustituyendo el SHA** por el commit que figura en el comentario final del PR #10 (40 caracteres).

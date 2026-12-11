@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import sqlite3
+import shutil
 import tempfile
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -13,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from backend import respaldo100 as backup
+from tools import respaldo_remoto as RR
 
 MAGIC = b"AHTBACKUP\x01"
 MAX_BYTES = 64 * 1024 * 1024
@@ -25,6 +27,46 @@ def _read(path, limit):
     if len(data) > limit:
         raise ValueError("el archivo supera el límite admitido")
     return data
+
+
+EJECUTAR_ACL = None   # gancho de pruebas: sustituye a icacls/whoami (ensayo del orden de protección de la ACL sin Windows)
+
+
+class _DirPrivado:
+    """Carpeta de trabajo privada DESDE su creación (antes de escribir ningún dato) y borrada siempre, también ante fallo.
+    POSIX: mkdtemp (0700) comprobado. Windows: se restringe la ACL con icacls (solo usuario actual + SYSTEM, sin herencia) y se exige que quede así ANTES de crear ficheros dentro (los ficheros la heredan)."""
+    def __init__(self, parent=None, ejecutar=None):
+        self.parent, self.ejecutar = parent, ejecutar or EJECUTAR_ACL
+    def __enter__(self):
+        self.path = tempfile.mkdtemp(prefix="aht_", dir=self.parent)
+        try:
+            if RR._es_windows():
+                RR.proteger_acl(self.path, self.ejecutar); RR.exigir_acl(self.path, self.ejecutar)
+            else:
+                os.chmod(self.path, 0o700); st = os.stat(self.path)
+                if st.st_mode & 0o077 or st.st_uid != os.getuid(): raise ValueError("la carpeta de trabajo no es privada")
+        except BaseException:
+            shutil.rmtree(self.path, ignore_errors=True); raise
+        return self.path
+    def __exit__(self, *exc):
+        shutil.rmtree(self.path, ignore_errors=True); return False
+
+
+def _abrir_nuevo(path):
+    """Crea el fichero de forma exclusiva y, en POSIX, con 0600 desde el primer byte (sin depender del umask)."""
+    if os.name == "nt": return open(path, "xb")
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
+
+
+def _exigir_privado(target):
+    """Tras publicar: el resultado debe ser privado; si no, se elimina y se rechaza (nada queda accesible a terceros)."""
+    try:
+        if RR._es_windows(): RR.exigir_acl(str(target), EJECUTAR_ACL)
+        elif os.stat(target).st_mode & 0o077: raise ValueError("el fichero publicado no es privado")
+    except BaseException:
+        try: os.remove(target)
+        except OSError: pass
+        raise
 
 
 def _publish(source, target):
@@ -41,7 +83,7 @@ def create(db_path, archive, public):
     if not isinstance(public, rsa.RSAPublicKey) or public.key_size < 3072:
         raise ValueError("se requiere RSA de al menos 3072 bits")
     target = Path(archive).resolve()
-    with tempfile.TemporaryDirectory() as scratch:
+    with _DirPrivado() as scratch:
         result = backup.respaldar(db_path, scratch)
         snapshot = Path(result["fichero"])
         if snapshot.stat().st_size > MAX_BYTES:
@@ -60,14 +102,15 @@ def create(db_path, archive, public):
         ciphertext = AESGCM(key).encrypt(nonce, data, header)
         if AESGCM(key).decrypt(nonce, ciphertext, header) != data:
             raise ValueError("la copia cifrada no se pudo verificar")
-    with tempfile.TemporaryDirectory(dir=target.parent) as publication:
+    with _DirPrivado(target.parent) as publication:
         encrypted = Path(publication) / "snapshot.aht"
-        with encrypted.open("xb") as out:
+        with _abrir_nuevo(encrypted) as out:
             out.write(header)
             out.write(ciphertext)
             out.flush()
             os.fsync(out.fileno())
         _publish(encrypted, target)
+    _exigir_privado(target)
     return {"sha256": backup._sha(target), "bytes": target.stat().st_size}
 
 
@@ -86,9 +129,9 @@ def restore(archive, db_path, private, *, expected_sha256):
         raise ValueError("formato de respaldo inválido")
     key = private.decrypt(envelope[start:end], OAEP)
     data = AESGCM(key).decrypt(envelope[end:end + 12], envelope[end + 12:], envelope[:end + 12])
-    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+    with _DirPrivado(target.parent) as scratch:
         candidate = Path(scratch) / "restored.db"
-        with candidate.open("xb") as out:
+        with _abrir_nuevo(candidate) as out:
             out.write(data)
             out.flush()
             os.fsync(out.fileno())
@@ -96,6 +139,7 @@ def restore(archive, db_path, private, *, expected_sha256):
         if not evidence["ok"]:
             raise ValueError("el contenido recuperado no supera la verificación")
         _publish(candidate, target)
+    _exigir_privado(target)
     return evidence
 
 

@@ -4,7 +4,7 @@
  Uso (desde la raíz de la app, PowerShell):  powershell -ExecutionPolicy Bypass -File tools\validacion_windows_respaldo.ps1
  Salida: informe en %TEMP%\aht_respaldo_informe_<id>.txt (sin secretos). Código de salida 0 = todo PASS.
 #>
-param([switch]$ExigirVersiones)   # -ExigirVersiones: exige Python 3.12 y cryptography 51.0.1 (lo usa el CI de Windows)
+param([switch]$ExigirVersiones, [switch]$SanearEntorno)   # -ExigirVersiones: exige Python 3.12 y cryptography 51.0.1 (lo usa el CI de Windows)
 $ErrorActionPreference = "Continue"
 $app = Split-Path -Parent $PSScriptRoot
 $id = Get-Date -Format "yyyyMMdd_HHmmss"
@@ -15,6 +15,14 @@ $fallos = 0
 function Log($m) { $m | Tee-Object -FilePath $rep -Append }
 function Paso($n, $ok, $d = "") { if ($ok) { Log "PASS $n $d" } else { $script:fallos++; Log "FAIL $n $d" } }
 Set-Location $app
+if ($SanearEntorno) {
+  # -SanearEntorno (lo usa el procedimiento del operador): ninguna variable heredada de integración/credenciales/intérprete/proxy llega a las pruebas. Solo se registran NOMBRES, nunca valores.
+  $patron = '^(AMAZON_PRO_|AWS_|SPAPI|LWA_|KEEPA|OPENAI|ANTHROPIC|H10_|SMTP|ALERT_|RENDER_|GITHUB_TOKEN|GH_TOKEN|PYTHON|PIP_|SSL_CERT|REQUESTS_CA|CURL_CA|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY)'
+  $quitadas = @(Get-ChildItem Env: | Where-Object { $_.Name -match $patron } | ForEach-Object { $_.Name })
+  foreach ($n in $quitadas) { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
+  $env:PATH = $env:PATH   # PATH se conserva (entorno virtual primero)
+  Log ("Entorno saneado: variables retiradas (solo nombres): " + $(if ($quitadas.Count) { ($quitadas -join ", ") } else { "ninguna" }))
+}
 Log "== Versiones =="
 if ($env:GITHUB_ACTIONS -eq "true") { Log "ENTORNO: Windows en GitHub Actions (CI). NO sustituye a la verificación en el ordenador real del operador." } else { Log "ENTORNO: ordenador del operador (ejecución local)." }
 Log ("Windows: " + [Environment]::OSVersion.VersionString)
@@ -33,7 +41,7 @@ Log "== 1. Diagnóstico por etapas (con traceback completo si falla) =="
 $o = & python tests\diagnostico_respaldo_sqlite.py 2>&1; Log ($o | Out-String); Paso "diagnostico_respaldo_sqlite" ($LASTEXITCODE -eq 0)
 
 Log "== 2. Suites de respaldo =="
-foreach ($t in "tests\respaldo_remoto_cierre_test.py", "tests\respaldo_remoto_h1_test.py") {
+foreach ($t in "tests\respaldo_remoto_cierre_test.py", "tests\respaldo_remoto_h1_test.py", "tests\migracion_segura_test.py") {
   $o = & python $t 2>&1; $rc = $LASTEXITCODE; $lineas = @($o | Out-String -Stream)
   $lineas | Where-Object { $_ -match "^(FAIL|Traceback|\w*Error)" } | ForEach-Object { Log $_ }
   if ($rc -ne 0) { Log "--- últimas 30 líneas de $t (diagnóstico, sin secretos) ---"; $lineas | Select-Object -Last 30 | ForEach-Object { Log $_ } }
