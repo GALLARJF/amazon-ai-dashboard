@@ -267,5 +267,53 @@ except ValueError as e: nota = "RESIDUOS" in " ".join(getattr(e, "__notes__", []
 finally: sys.stderr = old_err; RBK.verificar = orig_ver; CE.shutil.rmtree = real_rm
 check("limpieza fallida durante un error: el error original sale con nota de residuos y aviso en stderr", nota)
 for x in residuos(estacion_d): shutil.rmtree(os.path.join(estacion_d, x), ignore_errors=True)
+# --- Regresión incidencia Windows real (AHT-PR10-c401d0e-WINDOWS-FIX): proteger_acl con (OI)(CI) sobre un FICHERO dejaba la DACL VACÍA ---
+from tools import respaldo_remoto as RRX
+SU, SO = "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002"
+cmds = []
+def reg(cmd):
+    cmds.append(cmd)
+    class _R: stdout = '"dom\\u","%s"' % SU
+    return _R
+fich = os.path.join(base, "f_acl.hex"); open(fich, "w").write("x"); carp = os.path.join(base, "d_acl"); os.mkdir(carp)
+RRX.proteger_acl(fich, reg); RRX.proteger_acl(carp, reg)
+g = [c for c in cmds if c and c[0] == "icacls"]
+check("proteger_acl FICHERO: concede F sin (OI)(CI) (usuario y SYSTEM)", "*%s:F" % SU in g[0] and "*S-1-5-18:F" in g[0] and not any("(OI)" in x or "(CI)" in x for x in g[0]), g[0])
+check("proteger_acl CARPETA: conserva (OI)(CI)F para que lo creado dentro herede", "*%s:(OI)(CI)F" % SU in g[1] and "*S-1-5-18:(OI)(CI)F" in g[1], g[1])
+check("proteger_acl: es_directorio explícito prevalece", "(OI)(CI)F" in " ".join(RRX.proteger_acl(fich, reg, es_directorio=True) or cmds[-1]))
+# DACL vacía vs nula vs correcta
+check("acl_sin_acceso: DACL VACÍA («D:PAI») = nadie accede (el caso real)", RRX.acl_sin_acceso("O:%sG:SYD:PAI" % SU, SU) != [])
+check("acl_sin_acceso: DACL NULA no es «vacía» (la rechaza acl_infractores)", RRX.acl_sin_acceso("O:BAG:SY", SU) == [] and RRX.acl_infractores("O:BAG:SY", SU) == ["DACL nula"])
+check("acl_infractores sola NO basta: DACL vacía no tiene infractores", RRX.acl_infractores("O:%sG:SYD:PAI" % SU, SU) == [])
+check("acl_sin_acceso: usuario con FA efectivo → acceso", RRX.acl_sin_acceso("D:PAI(A;;FA;;;%s)(A;;FA;;;SY)" % SU, SU) == [])
+check("acl_sin_acceso: máscara hexadecimal de control total → acceso", RRX.acl_sin_acceso("D:PAI(A;;0x1f01ff;;;%s)" % SU, SU) == [])
+check("acl_sin_acceso: solo SYSTEM → el usuario NO tiene acceso", RRX.acl_sin_acceso("D:PAI(A;;FA;;;SY)", SU) != [])
+check("acl_sin_acceso: solo lectura → no basta (hay que escribir/borrar el fichero propio)", RRX.acl_sin_acceso("D:PAI(A;;FR;;;%s)" % SU, SU) != [])
+check("acl_sin_acceso: ACE solo-herencia (IO) en un fichero no concede acceso", RRX.acl_sin_acceso("D:PAI(A;OICIIO;FA;;;%s)" % SU, SU) != [])
+check("acl_sin_acceso: denegación al usuario anula su acceso", RRX.acl_sin_acceso("D:PAI(D;;FA;;;%s)(A;;FA;;;%s)" % (SU, SU), SU) != [])
+check("acl_sin_acceso: acceso de OTRO usuario no cuenta", RRX.acl_sin_acceso("D:PAI(A;;FA;;;%s)" % SO, SU) != [])
+def sddl_fake(sd):
+    def ej(cmd):
+        if cmd[0] == "icacls" and "/save" in cmd: open(cmd[cmd.index("/save") + 1], "wb").write(sd.encode("utf-16"))
+        class _R: stdout = '"dom\\u","%s"' % SU
+        return _R
+    return ej
+def exige(sd):
+    try: RRX.exigir_acl(fich, sddl_fake(sd)); return None
+    except SystemExit as e: return str(e)
+r_vacia = exige("O:%sG:SYD:PAI" % SU)
+check("exigir_acl: DACL vacía → se rechaza (antes pasaba por «sin infractores»)", r_vacia and "acceso efectivo" in r_vacia, r_vacia)
+check("exigir_acl: DACL correcta → pasa", exige("D:PAI(A;;FA;;;%s)(A;;FA;;;SY)" % SU) is None)
+check("exigir_acl: tercero con acceso → sigue rechazado (control NO debilitado)", "otros principales" in (exige("D:PAI(A;;FA;;;%s)(A;;FA;;;WD)" % SU) or ""))
+check("exigir_acl: Everyone aunque el usuario tenga acceso → rechazado", "otros principales" in (exige("D:PAI(A;;FA;;;%s)(A;;0x1200a9;;;BU)" % SU) or ""))
+if not POSIX:   # Windows real: el flujo que falló en el equipo del operador; con usuario NO elevado reproduce el defecto original
+    fr = os.path.join(base, "real_clave.hex"); open(fr, "w").write(os.urandom(32).hex()); RRX.proteger_acl(fr)
+    try: ok_lee = len(open(fr).read()) == 64
+    except OSError as e: ok_lee = False
+    check("Windows real: tras proteger_acl el usuario LEE su propio fichero", ok_lee)
+    try: RRX.exigir_acl(fr); ok_ex = True
+    except SystemExit as e: ok_ex = False
+    check("Windows real: exigir_acl del fichero protegido pasa (acceso efectivo)", ok_ex)
+    check("Windows real: leer_clave sobre la clave protegida funciona", len(VM.leer_clave(fr)) == 32)
 shutil.rmtree(base, ignore_errors=True)
 print("%d/%d OK" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)

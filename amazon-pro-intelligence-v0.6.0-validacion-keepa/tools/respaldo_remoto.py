@@ -69,15 +69,53 @@ def acl_ruta(ruta, ejecutar=None):
         except (UnicodeError, LookupError): continue
     return raw.decode("latin-1")
 
-def proteger_acl(ruta, ejecutar=None):
-    """Deja la carpeta solo para el usuario actual (+SYSTEM), sin herencia: los ficheros que se creen dentro la heredan (OI)(CI) y nacen protegidos."""
+def _dacl_aces(sddl):
+    """(dacl_presente, [campos de cada ACE]) del SDDL. Distingue DACL NULA (sin «D:»: acceso total a todos) de DACL VACÍA («D:PAI» sin ACE: acceso a nadie)."""
+    i = sddl.find("D:")
+    if i < 0: return False, []
+    dacl = sddl[i + 2:]; j = dacl.find("S:"); dacl = dacl if j < 0 else dacl[:j]
+    return True, [ace.split(";") for ace in re.findall(r"\(([^)]*)\)", dacl)]
+
+def _derechos_completos(r):
+    """¿Los derechos de la ACE incluyen lectura y escritura de datos? (FA/GA, FR+FW/GR+GW o máscara hexadecimal con control total o lectura+escritura)."""
+    if r.lower().startswith("0x"):
+        try: m = int(r, 16)
+        except ValueError: return False
+        return (m & 0x1f01ff) == 0x1f01ff or (m & 0x10000000) != 0 or (m & 0x120089) == 0x120089 and (m & 0x100116) == 0x100116
+    t = set(re.findall(r"[A-Z]{2}", r))
+    return bool(t & {"FA", "GA"}) or {"FR", "FW"} <= t or {"GR", "GW"} <= t
+
+def acl_sin_acceso(sddl, sid_usuario, es_directorio=False):
+    """Motivos por los que el usuario actual NO tendría acceso efectivo (leer y escribir) al objeto; [] = lo tiene. Una lista vacía de infractores NO basta: una DACL VACÍA no deja entrar a nadie (ni al propietario). Se ignoran las ACE «solo herencia» (IO) en un fichero, y una ACE de DENEGACIÓN al usuario anula su acceso."""
+    presente, aces = _dacl_aces(sddl)
+    if not presente: return []   # DACL NULA: acceso total; la detecta acl_infractores, no es «sin acceso»
+    if not aces: return ["DACL vacía: nadie, ni el usuario autorizado, puede acceder"]
+    yo = {sid_usuario} | ({"LA"} if sid_usuario.endswith("-500") else set())
+    for c in aces:
+        if len(c) < 6 or c[0] not in ("D", "OD") or c[5] not in yo: continue
+        if "IO" in c[1] and not es_directorio: continue
+        return ["ACE de denegación al usuario autorizado"]
+    for c in aces:
+        if len(c) < 6 or c[0] not in ("A", "OA"): continue
+        if c[5] not in yo: continue
+        if "IO" in c[1]: continue   # solo se hereda a hijos: no concede acceso al propio objeto
+        if _derechos_completos(c[2]): return []
+    return ["el usuario autorizado no tiene una ACE efectiva de lectura/escritura sobre el objeto"]
+
+def proteger_acl(ruta, ejecutar=None, es_directorio=None):
+    """Deja la ruta solo para el usuario actual (+SYSTEM), sin herencia. CARPETA: (OI)(CI)F, para que lo que se cree dentro la herede y nazca protegido. FICHERO: F a secas: los indicadores (OI)(CI) son de contenedores y en un fichero icacls deja la DACL VACÍA (nadie accede; incidencia real en Windows 11)."""
     ejecutar = ejecutar or _ejecutar; sid = sid_actual(ejecutar)
-    try: ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r", "*%s:(OI)(CI)F" % sid, "/grant:r", "*%s:(OI)(CI)F" % SID_SYSTEM])
-    except (OSError, subprocess.SubprocessError) as e: raise SystemExit("Windows: icacls no pudo restringir la carpeta (%s): no se guarda nada" % type(e).__name__)
+    if es_directorio is None: es_directorio = os.path.isdir(ruta)
+    herencia = "(OI)(CI)F" if es_directorio else "F"
+    try: ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r", "*%s:%s" % (sid, herencia), "/grant:r", "*%s:%s" % (SID_SYSTEM, herencia)])
+    except (OSError, subprocess.SubprocessError) as e: raise SystemExit("Windows: icacls no pudo restringir la ruta (%s): no se guarda nada" % type(e).__name__)
 
 def exigir_acl(ruta, ejecutar=None):
-    malos = acl_infractores(acl_ruta(ruta, ejecutar), sid_actual(ejecutar))
+    sddl = acl_ruta(ruta, ejecutar); sid = sid_actual(ejecutar)
+    malos = acl_infractores(sddl, sid)
     if malos: raise SystemExit("Windows: la ruta es accesible a otros principales (%s): no se guarda nada" % ", ".join(sorted(set(malos))))
+    sin = acl_sin_acceso(sddl, sid, os.path.isdir(ruta))
+    if sin: raise SystemExit("Windows: la ACL no deja acceso efectivo al usuario autorizado (%s): no se guarda nada" % "; ".join(sin))
 
 def _preparar_carpeta(carpeta, ejecutar=None):
     """Carpeta de destino privada. POSIX: nace 0700; una existente accesible a grupo/otros o de otro usuario se rechaza (no se cambian permisos ajenos, p. ej. --carpeta .). Windows: si se crea aquí, se restringe con icacls ANTES de escribir nada y se verifica la ACL; si ya existía, se exige que su ACL solo permita al usuario actual, SYSTEM y Administradores."""
