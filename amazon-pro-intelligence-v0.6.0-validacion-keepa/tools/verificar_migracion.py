@@ -12,7 +12,7 @@ from contextlib import closing
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from backend import respaldo100 as RB
 
-VERSION = 1
+VERSION = 2   # v2: valores con TIPO explícito (null/int/real/text/blob); un manifiesto v1 se rechaza
 # tabla -> None (excluida entera) o lista de columnas excluidas. Todo lo no listado se compara íntegro (incluidas tablas nuevas futuras).
 EXCLUSIONES = {
     "sessions": None,                 # se revocan al restaurar
@@ -29,15 +29,35 @@ EXCLUSIONES = {
 POSTERIOR_A_APERTURA = ("auth_settings", "security_alerts", "security_delivery")
 
 
+def _valor(v):
+    """Representación canónica con TIPO: TEXT 'ab', BLOB x'6162', INTEGER 1, REAL 1.0 y NULL jamás colisionan."""
+    if v is None: return ["null"]
+    if isinstance(v, bool): raise ValueError("tipo bool inesperado")
+    if isinstance(v, int): return ["int", str(v)]
+    if isinstance(v, float): return ["real", v.hex()]
+    if isinstance(v, str): return ["text", v]
+    if isinstance(v, (bytes, bytearray, memoryview)): return ["blob", bytes(v).hex()]
+    raise ValueError("tipo SQLite inesperado: %s" % type(v).__name__)
+
+
 def _fila(cols, row):
-    return json.dumps([(r.hex() if isinstance(r, (bytes, bytearray)) else r) for r in row], ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return json.dumps([_valor(r) for r in row], ensure_ascii=False, separators=(",", ":"))
+
+
+def _cabeza(path):
+    with closing(sqlite3.connect("file:%s?mode=ro" % os.path.abspath(path).replace("\\", "/"), uri=True)) as c:
+        r = c.execute("SELECT COUNT(*), COALESCE((SELECT hash FROM audit ORDER BY seq DESC LIMIT 1),'') FROM audit").fetchone()
+    return tuple(r)
 
 
 def huella(path):
-    """Manifiesto sin autenticar (dict). Falla si la base no es íntegra."""
+    """Manifiesto sin autenticar (dict). Falla si la base no es íntegra o si CAMBIÓ durante el corte (escritura no congelada)."""
+    antes = _cabeza(path)
     v = RB.verificar(path)
     if not v.get("ok"): raise ValueError("base no íntegra: %s" % v.get("motivo"))
     with closing(sqlite3.connect("file:%s?mode=ro" % os.path.abspath(path).replace("\\", "/"), uri=True)) as c:
+        c.isolation_level = None
+        c.execute("BEGIN")   # UNA transacción de lectura: todas las tablas y la auditoría salen del mismo instante
         tablas = {}
         for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
             if EXCLUSIONES.get(t, 0) is None: continue
@@ -50,6 +70,10 @@ def huella(path):
             for f in filas: h.update(hashlib.sha256(f.encode()).digest())
             tablas[t] = {"n": len(filas), "sha256": h.hexdigest(), "columnas": cols}
         hs = [r[0] for r in c.execute("SELECT hash FROM audit ORDER BY seq")]
+        c.execute("COMMIT")
+    despues = _cabeza(path)
+    if not (antes == despues == (len(hs), hs[-1] if hs else "")):
+        raise ValueError("la base cambió durante el corte (¿escritura no congelada?): repetir con el servicio en solo lectura")
     return {"version": VERSION, "tablas": tablas, "exclusiones": {k: v for k, v in EXCLUSIONES.items()},
             "auditoria": {"filas": len(hs), "cabeza": hs[-1] if hs else None, "sha256_cadena": hashlib.sha256("".join(hs).encode()).hexdigest()}}
 
@@ -63,6 +87,33 @@ def _clave(texto):
     b = bytes.fromhex(texto.strip())
     if len(b) < 32: raise ValueError("la clave del manifiesto debe tener al menos 32 bytes")
     return b
+
+
+def leer_clave(ruta):
+    """Lee la clave HMAC solo si el fichero es PRIVADO: no enlace simbólico, del usuario actual y sin acceso de grupo/otros (POSIX) o ACL privada (Windows)."""
+    st = os.lstat(ruta)
+    import stat as _st
+    if _st.S_ISLNK(st.st_mode) or not _st.S_ISREG(st.st_mode): raise ValueError("la clave debe ser un fichero normal (no un enlace)")
+    if os.name == "nt":
+        from tools import respaldo_remoto as RR
+        try: RR.exigir_acl(ruta)
+        except SystemExit as e: raise ValueError(str(e))
+    else:
+        if st.st_uid != os.getuid(): raise ValueError("la clave pertenece a otro usuario")
+        if st.st_mode & 0o077: raise ValueError("la clave es accesible a otros usuarios (%o): chmod 600" % _st.S_IMODE(st.st_mode))
+    with open(ruta, encoding="ascii") as f: return _clave(f.read())
+
+
+def escribir_privado(ruta, texto):
+    """Crea el fichero de forma exclusiva (nunca sobrescribe) con 0600 desde el primer byte; en Windows se exige ACL privada y, si no, se elimina."""
+    if os.name == "nt": f = open(ruta, "x", encoding="utf-8")
+    else: f = os.fdopen(os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8")
+    with f: f.write(texto)
+    if os.name == "nt":
+        from tools import respaldo_remoto as RR
+        try: RR.exigir_acl(ruta)
+        except SystemExit as e:
+            os.remove(ruta); raise ValueError(str(e))
 
 
 def firmar(path, clave):
@@ -114,14 +165,14 @@ def main(argv):
     b = sp.add_parser("verificar"); b.add_argument("--manifiesto", required=True); b.add_argument("--clave", required=True); b.add_argument("--db", required=True); b.add_argument("--post-apertura", action="store_true", help="tras abrir el servicio nuevo y rotar credenciales: admite sesiones nuevas y telemetría propia del entorno nuevo")
     x = p.parse_args(argv)
     try:
-        clave = _clave(open(x.clave).read())
+        clave = leer_clave(x.clave)
         if x.cmd == "manifiesto":
             m = firmar(x.db, clave)
-            with open(x.salida, "x", encoding="utf-8") as f: json.dump(m, f, indent=1, sort_keys=True)
+            escribir_privado(x.salida, json.dumps(m, indent=1, sort_keys=True))
             print(json.dumps({"ok": True, "tablas": len(m["tablas"]), "filas_auditoria": m["auditoria"]["filas"]})); return 0
         m = json.load(open(x.manifiesto, encoding="utf-8")); comprobar_manifiesto(m, clave)
         r = verificar(m, x.db, x.post_apertura, x.post_apertura); print(json.dumps(r, ensure_ascii=False, indent=1)); return 0 if r["ok"] else 1
-    except (ValueError, OSError, json.JSONDecodeError) as e:
+    except (ValueError, OSError, json.JSONDecodeError, SystemExit) as e:
         print(json.dumps({"ok": False, "problemas": [type(e).__name__ + ": " + str(e)[:120]]})); return 1
 
 

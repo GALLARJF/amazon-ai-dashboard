@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 import shutil
+import sys
 import tempfile
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -29,6 +30,11 @@ def _read(path, limit):
     return data
 
 
+class LimpiezaIncompleta(RuntimeError):
+    """La operación terminó pero quedó una carpeta de trabajo sin borrar; el mensaje solo contiene la ruta."""
+    def __init__(self, ruta): super().__init__("RESIDUOS: no se pudo borrar %s; bórrala a mano" % ruta); self.ruta = ruta
+
+
 EJECUTAR_ACL = None   # gancho de pruebas: sustituye a icacls/whoami (ensayo del orden de protección de la ACL sin Windows)
 
 
@@ -48,8 +54,16 @@ class _DirPrivado:
         except BaseException:
             shutil.rmtree(self.path, ignore_errors=True); raise
         return self.path
-    def __exit__(self, *exc):
-        shutil.rmtree(self.path, ignore_errors=True); return False
+    def __exit__(self, tipo, valor, tb):
+        def _forzar(func, ruta, info):   # reintento único con permisos de escritura (p. ej. solo lectura en Windows)
+            try: os.chmod(ruta, 0o700); func(ruta)
+            except OSError: pass
+        shutil.rmtree(self.path, onerror=_forzar)
+        if os.path.exists(self.path):    # el fallo de limpieza NO se silencia: puede contener la base descifrada
+            if valor is None: raise LimpiezaIncompleta(self.path)
+            if hasattr(valor, "add_note"): valor.add_note("RESIDUOS en %s" % self.path)
+            sys.stderr.write("AVISO: no se pudo borrar la carpeta de trabajo (puede contener datos descifrados): %s\n" % self.path)
+        return False
 
 
 def _abrir_nuevo(path):
@@ -163,8 +177,11 @@ def main():
             key = serialization.load_pem_private_key(Path(args.key).read_bytes(), password)
             evidence = restore(args.archive, args.db, key, expected_sha256=args.sha256)
             print({"integridad": evidence["ok"], "filas_auditoria": evidence["filas_auditoria"]})
+    except LimpiezaIncompleta as error:
+        parser.exit(3, f"{error}\nEl resultado pudo publicarse; trátalo como NO FIABLE hasta borrar los residuos.\n")
     except Exception as error:
-        parser.exit(1, f"Operación rechazada: {type(error).__name__}\n")
+        notas = "".join(" " + n for n in getattr(error, "__notes__", []))
+        parser.exit(1, f"Operación rechazada: {type(error).__name__}{notas}\n")
 
 
 if __name__ == "__main__":

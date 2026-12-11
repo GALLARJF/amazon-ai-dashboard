@@ -61,6 +61,9 @@ check("ningún token ni CSRF de las sesiones del origen aparece en la base resta
 check("sin residuos temporales tras restaurar", os.listdir(tmpw) == [], os.listdir(tmpw))
 if POSIX: check("la base restaurada nace 0600", stat.S_IMODE(os.stat(nueva).st_mode) & 0o077 == 0, oct(os.stat(nueva).st_mode))
 CLAVE_M = os.urandom(32); kfile = os.path.join(estacion_d, "CLAVE_MANIFIESTO.hex"); open(kfile, "w").write(CLAVE_M.hex())
+if POSIX: os.chmod(kfile, 0o600)
+else:
+    from tools import respaldo_remoto as RR_; RR_.proteger_acl(kfile)
 MAN = VM.firmar(src, CLAVE_M)   # se genera en el ORIGEN con la escritura congelada; solo viaja el manifiesto (sin datos) y la clave por canal aparte
 mjson = json.dumps(MAN); check("el manifiesto no contiene datos de negocio ni tokens de sesión", MARCA not in mjson and not any(t.decode() in mjson for t in tokens))
 VM.comprobar_manifiesto(MAN, CLAVE_M)
@@ -132,6 +135,7 @@ M2 = json.loads(mjson); M2["tablas"]["records"]["sha256"] = "0" * 64
 check("manifiesto manipulado: MAC rechaza", falla(lambda: VM.comprobar_manifiesto(M2, CLAVE_M)))
 check("clave de manifiesto equivocada: rechazado", falla(lambda: VM.comprobar_manifiesto(json.loads(mjson), os.urandom(32))))
 mal = os.path.join(estacion_d, "k_corta.hex"); open(mal, "w").write("ab" * 8)
+if POSIX: os.chmod(mal, 0o600)
 check("clave de manifiesto demasiado corta: rechazada", VM.main(["verificar", "--manifiesto", mfile, "--clave", mal, "--db", nueva]) == 1)
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf): VM.main(["verificar", "--manifiesto", mfile, "--clave", kfile, "--db", d1])
@@ -201,5 +205,64 @@ else:
     out_db2 = os.path.join(estacion_d, "NUEVA_W.db"); CE.restore(arch_e, out_db2, k, expected_sha256=sha)
     RR_ = __import__("tools.respaldo_remoto", fromlist=["x"]); RR_.exigir_acl(out_db2)
     check("Windows real: ACL de la base restaurada privada y sin residuos", residuos(estacion_d) == [])
+
+# ---- 10. Tipos SQLite, corte consistente, protección de clave/manifiesto y residuos (ajustes de cierre operativo) ----
+with closing(sqlite3.connect(os.path.join(base, "tipos.db"))) as c: pass
+vals = [("null", None), ("int1", 1), ("real1", 1.0), ("text1", "1"), ("vacio", ""), ("textab", "ab"), ("blobab", b"ab"), ("text61", "61"), ("blob61", b"a"), ("negcero", -0.0), ("cero", 0.0), ("int0", 0)]
+reps = [json.dumps(VM._valor(v)) for _, v in vals]
+check("tipos SQLite distintos → representaciones canónicas todas distintas (NULL/INT/REAL/TEXT/BLOB, 0 vs -0.0)", len(set(reps)) == len(vals), reps)
+check("TEXT '61' y BLOB x'61' no colisionan", VM._fila(["c"], ("61",)) != VM._fila(["c"], (b"a",)))
+base_db = os.path.join(base, "tp0.db"); shutil.copy2(nuevo_db, base_db)
+huellas = []
+for i, (n, v) in enumerate(vals):
+    d = os.path.join(base, "tp%d.db" % (i + 1)); shutil.copy2(nueva, d)
+    with closing(sqlite3.connect(d)) as c, c: c.execute("CREATE TABLE zz(v)"); c.execute("INSERT INTO zz VALUES (?)", (v,))
+    huellas.append(VM.huella(d)["tablas"]["zz"]["sha256"])
+check("el mismo valor lógico con distinto tipo en una columna sin afinidad produce huellas de tabla distintas", len(set(huellas)) == len(vals))
+dt = copia("tipo_text_blob.db"); sql(dt, "UPDATE records SET data = CAST(data AS BLOB) WHERE id='d1'")
+rt = VM.verificar(MAN, dt); check("TEXT cambiado a BLOB con los mismos bytes en records: DETECTADO", not rt["ok"] and any("records" in x for x in rt["problemas"]), rt)
+M1 = json.loads(mjson); M1["version"] = 1
+check("manifiesto v1 (serializador sin tipos) rechazado", falla(lambda: VM.comprobar_manifiesto(M1, CLAVE_M)))
+# corte consistente
+d6 = copia("corte.db"); orig_v = VM.RB.verificar
+def verificar_y_escribir(p):
+    r = orig_v(p)
+    with closing(sqlite3.connect(p)) as c, c: c.execute("INSERT INTO audit(ts,account_id,actor,action,detail,prev_hash,hash) VALUES('t',NULL,'x','y','{}','p','h')")
+    return r
+VM.RB.verificar = verificar_y_escribir
+try: VM.huella(d6); detectado = False
+except ValueError as e: detectado = "cambió durante el corte" in str(e)
+finally: VM.RB.verificar = orig_v
+check("escritura concurrente durante el corte: el manifiesto NO se emite", detectado)
+# clave HMAC y manifiesto protegidos
+if POSIX:
+    kabierta = os.path.join(estacion_d, "k_abierta.hex"); open(kabierta, "w").write(CLAVE_M.hex()); os.chmod(kabierta, 0o644)
+    check("clave HMAC legible por otros (0644): rechazada", VM.main(["verificar", "--manifiesto", mfile, "--clave", kabierta, "--db", nueva]) == 1)
+    enlace = os.path.join(estacion_d, "k_enlace.hex"); os.symlink(kfile, enlace)
+    check("clave HMAC a través de un enlace simbólico: rechazada", VM.main(["verificar", "--manifiesto", mfile, "--clave", enlace, "--db", nueva]) == 1)
+    um = os.umask(0); salida_m = os.path.join(origen_d, "M_NUEVO.json")
+    try: rc_m = VM.main(["manifiesto", "--db", nueva, "--clave", kfile, "--salida", salida_m])
+    finally: os.umask(um)
+    check("manifiesto creado 0600 aun con umask 000", rc_m == 0 and stat.S_IMODE(os.stat(salida_m).st_mode) == 0o600)
+    previo = open(salida_m).read()
+    check("el manifiesto existente no se sobrescribe", VM.main(["manifiesto", "--db", nueva, "--clave", kfile, "--salida", salida_m]) == 1 and open(salida_m).read() == previo)
+    check("el manifiesto no contiene la clave HMAC", CLAVE_M.hex() not in previo)
+# residuos: el fallo de limpieza no se silencia
+import io as _io
+real_rm = CE.shutil.rmtree
+CE.shutil.rmtree = lambda *a, **k: None
+destino_r = os.path.join(estacion_d, "NUEVA_R.db")
+try: CE.restore(arch_e, destino_r, k, expected_sha256=sha); avisado = False
+except CE.LimpiezaIncompleta as e: avisado = "RESIDUOS" in str(e) and getattr(e, "ruta", "") and MARCA not in str(e)
+CE.shutil.rmtree = real_rm
+check("limpieza fallida tras restaurar: se notifica con la ruta (sin datos) y no se calla", avisado)
+CE.shutil.rmtree = lambda *a, **k: None
+RBK.verificar = lambda p: {"ok": False, "motivo": "simulado"}
+err = _io.StringIO(); old_err = sys.stderr; sys.stderr = err
+try: CE.restore(arch_e, os.path.join(estacion_d, "NUEVA_R2.db"), k, expected_sha256=sha); nota = False
+except ValueError as e: nota = "RESIDUOS" in " ".join(getattr(e, "__notes__", [])) and "AVISO" in err.getvalue()
+finally: sys.stderr = old_err; RBK.verificar = orig_ver; CE.shutil.rmtree = real_rm
+check("limpieza fallida durante un error: el error original sale con nota de residuos y aviso en stderr", nota)
+for x in residuos(estacion_d): shutil.rmtree(os.path.join(estacion_d, x), ignore_errors=True)
 shutil.rmtree(base, ignore_errors=True)
 print("%d/%d OK" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)

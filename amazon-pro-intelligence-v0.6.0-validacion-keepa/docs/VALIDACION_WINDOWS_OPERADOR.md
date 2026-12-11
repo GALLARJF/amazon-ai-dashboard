@@ -7,7 +7,8 @@
 - **No** toca tu instalación de Python, tus carpetas, la aplicación en uso, secretos, Amazon, SMTP ni Render. Al terminar borra todo menos el informe.
 - Requisitos: Python 3.12 instalado (`py -3.12`) y Git para Windows (aporta `openssl`). Si falta algo, lo dice y no modifica nada.
 
-- **Entorno saneado:** antes de las pruebas se retiran las variables heredadas de credenciales/integración/intérprete/proxy (`AMAZON_PRO_*`, `AWS_*`, `PYTHON*`, `PIP_*`, proxies…); el informe lista solo sus **nombres**.
+- **Entorno saneado ANTES de Python/venv/pip:** lista blanca de variables del sistema; todo lo demás (credenciales, `PYTHON*`, `PIP_*`, …) se retira del proceso y el informe lista solo sus **nombres**. Python y el venv se invocan en modo aislado (`-I`) y pip con `--isolated` (ignora `pip.ini` y `PIP_*`) y con hashes. Los proxies se conservan solo para la instalación.
+- **Sin PASS incondicional:** si el borrado del entorno temporal falla, el resultado es `FAIL` con el aviso del residuo (puede contener bases sintéticas), no `PASS`.
 - **Siempre informe y limpieza:** si falla antes de empezar (falta Python, SHA inexistente, sin Internet) se escribe igualmente un informe `FAIL` con el motivo y se borra el entorno temporal; si el borrado fallara, el informe lo dice.
 - Probado en el Windows de CI: ejecución completa con variables centinela hostiles (no llegan al informe) y fallo temprano con SHA inexistente.
 - **Aún no se te pide ejecutarlo** hasta que el cierre de auditoría (READY_FOR_AUDIT) lo confirme.

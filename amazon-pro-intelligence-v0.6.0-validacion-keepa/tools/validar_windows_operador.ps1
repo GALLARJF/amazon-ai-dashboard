@@ -4,7 +4,7 @@
  Uso:  powershell -ExecutionPolicy Bypass -File validar_windows_operador.ps1 -Commit <SHA completo de 40 caracteres>
  Requisitos: Python 3.12 (lanzador "py -3.12") y Git para Windows (aporta openssl) o cualquier openssl en PATH.
 #>
-param([Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit)
+param([Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit, [switch]$ProbarLimpiezaFallida)
 $ErrorActionPreference = "Stop"
 $id = Get-Date -Format "yyyyMMdd_HHmmss"
 $raiz = Join-Path $env:TEMP "AHT_VALIDACION_$id"
@@ -12,7 +12,12 @@ $informe = Join-Path $env:TEMP "AHT_VALIDACION_RESULTADO_$id.txt"
 $resultado = "FAIL"; $motivo = ""; $salida = ""; $rc = 1
 function Limpiar($t) { ($t -replace [regex]::Escape($env:USERPROFILE), "%USERPROFILE%") -replace [regex]::Escape($env:USERNAME), "<usuario>" }
 function Parar($msg) { throw [System.InvalidOperationException]::new($msg) }
+$retiradas = @(); $lock = $null
 try {
+  # 0. ENTORNO LIMPIO ANTES de invocar Python, venv o pip: lista blanca de variables del sistema (todo lo demás se retira del proceso; solo se registran NOMBRES).
+  #    Los proxies se conservan únicamente para la descarga/instalación (la batería los retira después). La configuración heredada de pip (PIP_*, pip.ini) queda anulada además con --isolated.
+  $permitidas = @('SystemRoot','windir','SystemDrive','TEMP','TMP','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramFiles','ProgramFiles(x86)','ProgramW6432','CommonProgramFiles','CommonProgramFiles(x86)','CommonProgramW6432','ProgramData','ALLUSERSPROFILE','PUBLIC','ComSpec','PATHEXT','PATH','OS','PROCESSOR_ARCHITECTURE','PROCESSOR_IDENTIFIER','PROCESSOR_LEVEL','PROCESSOR_REVISION','NUMBER_OF_PROCESSORS','USERNAME','USERDOMAIN','USERDOMAIN_ROAMINGPROFILE','COMPUTERNAME','HOMEDRIVE','HOMEPATH','LOGONSERVER','SESSIONNAME','PSModulePath','DriverData','HTTP_PROXY','HTTPS_PROXY','NO_PROXY','ALL_PROXY')
+  foreach ($e in @(Get-ChildItem Env:)) { if ($permitidas -notcontains $e.Name) { $retiradas += $e.Name; [Environment]::SetEnvironmentVariable($e.Name, $null, "Process") } }
   # 1. Requisitos (mensajes comprensibles, sin instalar nada por ti)
   $pyOk = $false; try { $v = & py -3.12 -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null; $pyOk = ($v -eq "3.12") } catch {}
   if (-not $pyOk) { Parar "FALTA Python 3.12. Instálalo desde python.org (puede convivir con tu versión actual) y vuelve a ejecutar. No se ha modificado nada." }
@@ -28,9 +33,10 @@ try {
   if (-not $src -or -not $src.Name.EndsWith($Commit)) { Parar "La descarga no corresponde al commit pedido. Abortado." }
   $app = Get-ChildItem $src.FullName -Directory -Filter "amazon-pro-intelligence-*" | Select-Object -First 1
   # 3. Entorno virtual PROPIO con versiones fijadas y hashes (no toca tu Python)
-  & py -3.12 -m venv (Join-Path $raiz "venv")
+  & py -3.12 -I -m venv (Join-Path $raiz "venv")
+  if ($LASTEXITCODE -ne 0) { Parar "No se pudo crear el entorno virtual temporal." }
   $py = Join-Path $raiz "venv\Scripts\python.exe"
-  & $py -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r (Join-Path $app.FullName "requirements-ci-hashes.txt")
+  & $py -I -m pip --isolated install --quiet --disable-pip-version-check --no-input --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r (Join-Path $app.FullName "requirements-ci-hashes.txt")
   if ($LASTEXITCODE -ne 0) { Parar "No se pudo instalar cryptography 51.0.1 en el entorno temporal (¿sin Internet o proxy?). No se ha modificado nada fuera de %TEMP%." }
   $env:PATH = (Join-Path $raiz "venv\Scripts") + ";" + $env:PATH
   $env:AHT_COMMIT_VERIFICADO = $Commit
@@ -38,12 +44,17 @@ try {
   Push-Location $app.FullName
   try { $salida = & powershell -NoProfile -ExecutionPolicy Bypass -File "tools\validacion_windows_respaldo.ps1" -ExigirVersiones -SanearEntorno 2>&1 | Out-String; $rc = $LASTEXITCODE } finally { Pop-Location }
   $resultado = $(if ($rc -eq 0) { "PASS" } else { "FAIL" })
+  # Prueba controlada de fallo de limpieza: un bloqueo REAL de fichero hace fallar el borrado en Windows (solo con -ProbarLimpiezaFallida)
+  if ($ProbarLimpiezaFallida) { $lock = [System.IO.File]::Open((Join-Path $raiz "bloqueo.tmp"), "Create", "ReadWrite", "None") }
 } catch {
   $resultado = "FAIL"; $motivo = "ERROR del procedimiento (no de la aplicación): " + $_.Exception.Message
 } finally {
   $limpieza = "completa"
   try { if (Test-Path $raiz) { Remove-Item -Recurse -Force $raiz -ErrorAction Stop } } catch { $limpieza = "INCOMPLETA (borra a mano: $raiz)" }
-  $res = @("AHT · validación Windows en el ordenador del operador", "commit: $Commit", "fecha: $(Get-Date -Format s)", "resultado: $resultado", "limpieza del entorno temporal: $limpieza")
+  if ($lock) { $lock.Dispose() }
+  # Un PASS nunca es incondicional: si queda residuo (puede incluir bases sintéticas o claves de prueba), el resultado es FAIL y se avisa
+  if ($limpieza -ne "completa") { $resultado = "FAIL"; $motivo = ($motivo + " LIMPIEZA INCOMPLETA: quedan ficheros temporales en $raiz; bórralos a mano antes de repetir.").Trim() }
+  $res = @("AHT · validación Windows en el ordenador del operador", "commit: $Commit", "fecha: $(Get-Date -Format s)", "resultado: $resultado", "limpieza del entorno temporal: $limpieza", "variables de entorno retiradas antes de ejecutar Python (solo nombres): $(if ($retiradas.Count) { $retiradas -join ', ' } else { 'ninguna' })")
   if ($motivo) { $res += @("", (Limpiar $motivo)) }
   if ($salida) { $res += @("", (Limpiar $salida)) }
   Set-Content -Path $informe -Value $res -Encoding UTF8

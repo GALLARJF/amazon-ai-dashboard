@@ -39,7 +39,13 @@ Controles probados: la clave privada y la frase no existen en el entorno ni en n
 
 ### 4 bis. Despliegue manual sin fijar commit en la plantilla (procedimiento; no ejecutado)
 
-La plantilla fija la rama y `autoDeploy: false`, pero **un despliegue manual toma la cabeza de la rama en ese instante**, no un SHA. Procedimiento: (a) rama protegida de despliegue que solo contiene el commit aprobado; (b) el operador obtiene `git ls-remote origin refs/heads/<rama>`; (c) `python tools/comprobar_despliegue.py --plantilla RENDER_RELLENADA.yaml --sha <aprobado> --rama <rama> --cabeza-rama <ls-remote>` debe dar OK (rechaza: marcadores sin rellenar, cabeza de rama distinta del SHA, región/autoDeploy/cierres/secretos incorrectos, `startCommand`/`dockerCommand` que omitirían el entrypoint fail-closed); (d) solo entonces se crea el servicio y se despliega a mano, y se registra el SHA desplegado como evidencia. Probado con casos sintéticos en `tests/plantilla_frankfurt_test.py`; no se ha desplegado nada. El fail-closed vive en `server.py __main__`, que es el único entrypoint del contenedor (`CMD ["python","server.py"]`, comprobado por prueba).
+La plantilla fija la rama y `autoDeploy: false`, pero **un despliegue manual toma la cabeza de la rama en ese instante**, no un SHA. Procedimiento:
+1. Rama protegida de despliegue que solo contiene el commit aprobado.
+2. **Inmediatamente antes** de desplegar: `git ls-remote origin refs/heads/<rama>` y anotar la hora UTC de la lectura. Ejecutar `python tools/comprobar_despliegue.py antes --plantilla RENDER_RELLENADA.yaml --sha <aprobado> --rama <rama> --cabeza-rama <ls-remote> --leido-en <ISO-8601 UTC>` (la lectura debe tener ≤300 s). OK solo si la cabeza coincide con el SHA aprobado y la plantilla supera la validación **estructural**: analizador estricto de YAML sin dependencias que rechaza claves duplicadas o contradictorias, servicios o secciones adicionales, variables no autorizadas, secretos con valor, valores efectivos distintos (tipo incluido), comandos de arranque alternativos, conectores habilitados, región distinta de Frankfurt, anclas/alias/etiquetas/fusiones/colecciones en línea y documentos múltiples.
+3. Solo entonces crear el servicio y desplegar a mano.
+4. **Después**: con el SHA que el proveedor declara desplegado, `python tools/comprobar_despliegue.py despues --sha <aprobado> --sha-desplegado <declarado>`; si difiere se trata como incidente (no abrir al público, revertir).
+
+Probado con casos sintéticos en `tests/plantilla_frankfurt_test.py` (48); no se ha desplegado nada. El fail-closed vive en `server.py __main__`, único entrypoint del contenedor (`CMD ["python","server.py"]`, comprobado por prueba).
 
 ## 5. Custodia de claves
 

@@ -110,6 +110,11 @@ jobs:
           AMAZON_PRO_PUBLIC_HOST: centinela.invalid
           AMAZON_PRO_STAGING: "1"
           AWS_SECRET_ACCESS_KEY: CENTINELA_NO_REAL_9f3a1c
+          PYTHONHOME: C:\centinela_no_existe
+          PYTHONPATH: C:\centinela_no_existe
+          PIP_INDEX_URL: https://centinela.invalid/simple
+          PIP_CONFIG_FILE: C:\centinela_no_existe\pip.ini
+          PIP_REQUIRE_VIRTUALENV: "0"
         run: |
           $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1", [ref]$null, [ref]$e)
           if ($e) { $e | ForEach-Object { Write-Host $_ }; exit 1 }
@@ -120,6 +125,7 @@ jobs:
           $r = Get-ChildItem $env:TEMP -Filter "AHT_VALIDACION_RESULTADO_*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
           $t = Get-Content $r.FullName -Raw
           if ($t -match "CENTINELA") { Write-Host "ALERTA: un valor centinela llegó al informe"; exit 1 }
+          foreach ($n in "PYTHONHOME","PIP_INDEX_URL","PIP_CONFIG_FILE","PYTHONPATH","AWS_SECRET_ACCESS_KEY") { if ($t -notmatch $n) { Write-Host "ALERTA: no consta retirada de $n antes de Python/pip"; exit 1 } }
           if ($t -notmatch "AMAZON_PRO_ADMIN_PASSWORD") { Write-Host "ALERTA: el informe no registra el nombre de la variable retirada"; exit 1 }
           if (Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*") { Write-Host "ALERTA: quedó entorno temporal"; exit 1 }
           Write-Host "saneado, informe sin valores y limpieza completa"
@@ -135,3 +141,17 @@ jobs:
           if ($t -notmatch "resultado: FAIL" -or $t -notmatch "No se pudo descargar") { Write-Host $t; exit 1 }
           if (Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*") { Write-Host "ALERTA: quedó entorno temporal"; exit 1 }
           Write-Host "fallo temprano con informe y limpieza"; exit 0
+      - name: "FASE 4c · Limpieza fallida (fichero bloqueado de verdad): el resultado es FAIL, no PASS, y se avisa del residuo"
+        shell: pwsh
+        working-directory: .
+        run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          $sha = "${{ github.event.pull_request.head.sha || github.sha }}"
+          ./amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1 -Commit $sha -ProbarLimpiezaFallida
+          $rc = $LASTEXITCODE
+          $r = Get-ChildItem $env:TEMP -Filter "AHT_VALIDACION_RESULTADO_*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+          $t = Get-Content $r.FullName -Raw
+          Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          if ($rc -eq 0) { Write-Host "ALERTA: con residuos debía ser FAIL"; exit 1 }
+          if ($t -notmatch "resultado: FAIL" -or $t -notmatch "INCOMPLETA") { Write-Host $t; exit 1 }
+          Write-Host "limpieza fallida detectada: FAIL con aviso"; exit 0
