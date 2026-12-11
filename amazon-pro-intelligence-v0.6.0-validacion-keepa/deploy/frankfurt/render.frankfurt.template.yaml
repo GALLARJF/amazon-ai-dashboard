@@ -1,0 +1,58 @@
+# PLANTILLA — NO es un Blueprint activo y NO se ha desplegado ni contratado nada. Render solo lee render.yaml de la raíz; este fichero no se aplica solo.
+# Uso futuro (tras GO de José Gallardo, ver docs/PLAN_MIGRACION_FRANKFURT.md): copiar a un repositorio/rama de despliegue aprobada, sustituir los marcadores <...>
+# y crear el servicio NUEVO en Frankfurt. NO modifica ni sustituye los servicios existentes de Oregón (producción ni staging).
+# Ningún valor secreto figura aquí: las variables con "sync: false" las escribe el propietario en el panel del proveedor.
+services:
+  - type: web
+    name: amazon-pro-intelligence-fra          # nombre nuevo: no reutiliza el de Oregón
+    runtime: docker
+    region: frankfurt                          # UE (Alemania). Región no modificable después de crear el servicio
+    plan: starter
+    branch: <RAMA_DE_DESPLIEGUE_APROBADA>      # rama protegida que contiene SOLO el commit aprobado (ver commit abajo)
+    autoDeploy: false                          # despliegue controlado: solo manual y sobre el commit aprobado
+    # Commit aprobado a desplegar (registrar en el acta de GO): <SHA_COMPLETO_40_CARACTERES>
+    healthCheckPath: /healthz
+    disk:
+      name: datos
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: AMAZON_PRO_BIND
+        value: 0.0.0.0
+      - key: AMAZON_PRO_DB
+        value: /data/amazon_pro.db
+      - key: AMAZON_PRO_BACKUP_DIR
+        value: /data/backups
+      - key: AMAZON_PRO_BACKUP_HOURS
+        value: "24"
+      # Modo cloud OBLIGATORIO: sin hostname válido el arranque se rechaza antes de abrir el puerto (backend/arranque.py)
+      - key: AMAZON_PRO_PUBLIC_HOST            # dominio público del servicio (solo host, sin esquema ni puerto)
+        sync: false
+      # MFA obligatorio en producción: sin mapa válido con factor "admin" el arranque se rechaza
+      - key: AMAZON_PRO_MFA_CONFIG
+        sync: false
+      - key: AMAZON_PRO_ADMIN_PASSWORD
+        sync: false
+      - key: AMAZON_PRO_PASSWORD_SERGIO
+        sync: false
+      - key: AMAZON_PRO_SEED_USERS
+        value: "sergio:approver"
+      # Cierres iniciales (se abren después, uno a uno, con decisión registrada)
+      - key: AMAZON_PRO_CONNECTORS             # vacío: ningún conector de red activo. Ads queda además cerrado por código en cloud
+        value: ""
+      - key: AMAZON_PRO_AI_ENABLE              # IA desactivada inicialmente
+        value: "0"
+      - key: AMAZON_PRO_KEEPA_ENABLE           # Keepa desactivado inicialmente
+        value: "0"
+      - key: AMAZON_PRO_LIVE_SPAPI             # SP-API desactivada inicialmente
+        value: "0"
+      - key: AMAZON_PRO_LIVE_ADS
+        value: "0"
+      - key: AMAZON_PRO_SPAPI_OWN_ASINS        # lista de ASIN vacía: catálogo cerrado
+        value: ""
+      # Los secretos de integración (SP-API, Keepa, IA, SMTP) NO se crean hasta su GO; entonces se escribirán solo en el panel.
+# Protección adicional exigida en el proveedor (no expresable aquí; verificar y registrar como evidencia C en EXPEDIENTE_EVIDENCIAS.md):
+#  - HTTPS/TLS gestionado y redirección de HTTP a HTTPS; verificar con curl -I y certificado válido.
+#  - Cifrado en reposo del disco (confirmar con el proveedor por escrito) y copias externas SOLO cifradas con tools/copia_externa.py (clave pública).
+#  - Cookies de sesión Secure/HttpOnly/SameSite (las emite la aplicación en cloud; comprobado en tests/perimetro_cloud_test.py) y sesiones revocadas al restaurar.
+#  - MFA de cuenta obligatorio para quien administra el panel; mínimo privilegio de miembros del equipo.

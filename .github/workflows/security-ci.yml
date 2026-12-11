@@ -1,0 +1,157 @@
+name: security-ci
+# Pruebas de seguridad SP-API, perímetro, RBAC/MFA, copias cifradas y respaldo. Solo datos y TOTP sintéticos: sin secretos, sin servicios externos, sin SMTP, sin SP-API/Ads.
+# Fases separadas: (1) instalar dependencias (requiere red) → (2) comprobar entorno y cerrar la red → (3) ejecutar pruebas sin salida a Internet → (4) comprobar que no se generaron artefactos.
+# Acciones fijadas por SHA de commit (comentario = etiqueta de origen). Para actualizar: resolver la etiqueta de nuevo y revisar el cambio.
+on:
+  pull_request:
+    paths: ["amazon-pro-intelligence-v0.6.0-validacion-keepa/**", ".github/workflows/security-ci.yml"]
+  push:
+    branches: [security/sp-api-controls]
+    paths: ["amazon-pro-intelligence-v0.6.0-validacion-keepa/**", ".github/workflows/security-ci.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: amazon-pro-intelligence-v0.6.0-validacion-keepa
+env:
+  PYTHONUNBUFFERED: "1"
+jobs:
+  seguridad-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3 (Node 24)
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0 (Node 24)
+        with: { python-version: "3.12" }
+      - name: "FASE 1 · Dependencias (única fase con red)"
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci-hashes.txt
+          python -c "import cryptography,sys; assert cryptography.__version__=='51.0.1', cryptography.__version__; print(sys.version.split()[0], cryptography.__version__)"
+      - name: "FASE 2a · Entorno sin variables de integración (nunca imprime valores)"
+        run: |
+          python tools/ci_comprobar_entorno.py
+          python tests/ci_entorno_test.py > /tmp/ci_entorno.log 2>&1 || { cat /tmp/ci_entorno.log; exit 1; }
+          if grep -q CENTINELA /tmp/ci_entorno.log; then echo "ALERTA: un valor centinela aparece en los logs"; exit 1; fi
+          echo "centinelas: 0 apariciones en los logs"
+      - name: "FASE 2b · Aislamiento de red de las pruebas (namespace sin ruta externa) y comprobación"
+        run: |
+          chmod +x tools/ci_sin_red.sh
+          if tools/ci_sin_red.sh curl -sS -m 5 -o /dev/null https://example.com; then echo "ERROR: hay salida a Internet desde el aislamiento"; exit 1; else echo "salida externa bloqueada (namespace de red)"; fi
+          tools/ci_sin_red.sh python -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print('loopback disponible')"
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/amazon-pro-intelligence-v0.6.0-validacion-keepa/tests/_sin_red" >> "$GITHUB_ENV"
+      - name: "FASE 3a · Guarda de red de los ensayos"
+        run: python tests/sin_red_guard_test.py
+      - name: "FASE 3b · SP-API, Ads cerrado, perímetro, RBAC y MFA"
+        run: |
+          tools/ci_sin_red.sh python tests/spapi_controls_test.py
+          tools/ci_sin_red.sh python tests/perimetro_cloud_test.py
+          tools/ci_sin_red.sh python tests/rbac_mfa_matriz_test.py
+          tools/ci_sin_red.sh python tests/spapi_mfa_test.py
+          tools/ci_sin_red.sh python tests/v070_security_test.py
+          tools/ci_sin_red.sh python tests/viewer_test.py
+          tools/ci_sin_red.sh python tests/envfile_test.py
+          tools/ci_sin_red.sh python tests/arranque_failclosed_test.py
+          tools/ci_sin_red.sh python tests/plantilla_frankfurt_test.py
+      - name: "FASE 3c · Alertas y registro"
+        run: |
+          tools/ci_sin_red.sh python tests/alert_access_test.py
+          tools/ci_sin_red.sh python tests/alert_channel_test.py
+      - name: "FASE 3d · Persistencia, respaldo y restauración cifrada"
+        run: |
+          tools/ci_sin_red.sh python tests/v100_persistencia_test.py
+          tools/ci_sin_red.sh python tests/v100_respaldo_cloud_test.py
+          tools/ci_sin_red.sh python tests/respaldo_remoto_cierre_test.py
+          tools/ci_sin_red.sh python tests/respaldo_remoto_h1_test.py
+          tools/ci_sin_red.sh python tests/diagnostico_respaldo_sqlite.py
+          tools/ci_sin_red.sh python tests/migracion_segura_test.py
+          tools/ci_sin_red.sh python -m tools.ensayo_seguridad
+          tools/ci_sin_red.sh python -m tools.ensayo_incidente_spapi
+      - name: "FASE 4 · Las pruebas no han modificado ni añadido artefactos al repositorio"
+        working-directory: .
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)" || { echo "ERROR: las pruebas generaron cambios en el árbol (capturas, resultados u otros). No deben confirmarse."; exit 1; }
+  seguridad-windows:
+    # Windows en GitHub Actions (CI): ejecuta la batería PowerShell con datos sintéticos. NO sustituye a la verificación en el ordenador real del operador (ACL, usuario, BitLocker, antivirus propios).
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3 (Node 24)
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0 (Node 24)
+        with: { python-version: "3.12" }
+      - name: "FASE 1 · Dependencias (única fase con red)"
+        shell: pwsh
+        run: python -m pip install --require-hashes --only-binary ":all:" -r requirements-ci-hashes.txt
+      - name: "FASE 2 · Entorno sin variables de integración"
+        shell: pwsh
+        run: |
+          python tools/ci_comprobar_entorno.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/ci_entorno_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: "FASE 3 · Batería PowerShell (guarda de red por proceso; openssl de Git for Windows en PATH)"
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}/amazon-pro-intelligence-v0.6.0-validacion-keepa/tests/_sin_red
+        run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          python tests/sin_red_guard_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tools/validacion_windows_respaldo.ps1 -ExigirVersiones
+          exit $LASTEXITCODE
+      - name: "FASE 4a · Procedimiento del operador contra ESTE commit con entorno heredado hostil (centinelas): saneado, PASS e informe sin valores"
+        shell: pwsh
+        working-directory: .
+        env:
+          AMAZON_PRO_ADMIN_PASSWORD: CENTINELA_NO_REAL_9f3a1c
+          AMAZON_PRO_PUBLIC_HOST: centinela.invalid
+          AMAZON_PRO_STAGING: "1"
+          AWS_SECRET_ACCESS_KEY: CENTINELA_NO_REAL_9f3a1c
+          PYTHONHOME: C:\centinela_no_existe
+          PYTHONPATH: C:\centinela_no_existe
+          PIP_INDEX_URL: https://centinela.invalid/simple
+          PIP_CONFIG_FILE: C:\centinela_no_existe\pip.ini
+          PIP_REQUIRE_VIRTUALENV: "0"
+        run: |
+          $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1", [ref]$null, [ref]$e)
+          if ($e) { $e | ForEach-Object { Write-Host $_ }; exit 1 }
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          $sha = "${{ github.event.pull_request.head.sha || github.sha }}"
+          ./amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1 -Commit $sha
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $r = Get-ChildItem $env:TEMP -Filter "AHT_VALIDACION_RESULTADO_*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+          $t = Get-Content $r.FullName -Raw
+          if ($t -match "CENTINELA") { Write-Host "ALERTA: un valor centinela llegó al informe"; exit 1 }
+          foreach ($n in "PYTHONHOME","PIP_INDEX_URL","PIP_CONFIG_FILE","PYTHONPATH","AWS_SECRET_ACCESS_KEY") { if ($t -notmatch $n) { Write-Host "ALERTA: no consta retirada de $n antes de Python/pip"; exit 1 } }
+          if ($t -notmatch "AMAZON_PRO_ADMIN_PASSWORD") { Write-Host "ALERTA: el informe no registra el nombre de la variable retirada"; exit 1 }
+          if (Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*") { Write-Host "ALERTA: quedó entorno temporal"; exit 1 }
+          Write-Host "saneado, informe sin valores y limpieza completa"
+      - name: "FASE 4b · Fallo temprano (SHA inexistente): informe FAIL con motivo comprensible y sin residuos"
+        shell: pwsh
+        working-directory: .
+        run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          ./amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1 -Commit ("0" * 40)
+          if ($LASTEXITCODE -eq 0) { Write-Host "ALERTA: debía fallar"; exit 1 }
+          $r = Get-ChildItem $env:TEMP -Filter "AHT_VALIDACION_RESULTADO_*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+          $t = Get-Content $r.FullName -Raw
+          if ($t -notmatch "resultado: FAIL" -or $t -notmatch "No se pudo descargar") { Write-Host $t; exit 1 }
+          if (Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*") { Write-Host "ALERTA: quedó entorno temporal"; exit 1 }
+          Write-Host "fallo temprano con informe y limpieza"; exit 0
+      - name: "FASE 4c · Limpieza fallida (fichero bloqueado de verdad): el resultado es FAIL, no PASS, y se avisa del residuo"
+        shell: pwsh
+        working-directory: .
+        run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;" + $env:PATH
+          $sha = "${{ github.event.pull_request.head.sha || github.sha }}"
+          ./amazon-pro-intelligence-v0.6.0-validacion-keepa/tools/validar_windows_operador.ps1 -Commit $sha -ProbarLimpiezaFallida
+          $rc = $LASTEXITCODE
+          $r = Get-ChildItem $env:TEMP -Filter "AHT_VALIDACION_RESULTADO_*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+          $t = Get-Content $r.FullName -Raw
+          Get-ChildItem $env:TEMP -Directory -Filter "AHT_VALIDACION_2*" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          if ($rc -eq 0) { Write-Host "ALERTA: con residuos debía ser FAIL"; exit 1 }
+          if ($t -notmatch "resultado: FAIL" -or $t -notmatch "INCOMPLETA") { Write-Host $t; exit 1 }
+          Write-Host "limpieza fallida detectada: FAIL con aviso"; exit 0

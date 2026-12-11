@@ -43,7 +43,7 @@ open(os.path.join(home, "AmazonPro", "ai.env"), "w", encoding="utf-8").write(f"�
 free = ThreadingHTTPServer(("127.0.0.1", 0), F); PORT = free.server_address[1]; free.server_close()
 penv = {k: v for k, v in os.environ.items() if not k.startswith(("AMAZON_PRO", "OPENAI"))}
 penv.update(HOME=home, USERPROFILE=home, AMAZON_PRO_DB=os.path.join(home, "t.db"), AMAZON_PRO_ADMIN_PASSWORD="admin-password-123", PYTHONDONTWRITEBYTECODE="1")
-proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py"), str(PORT)], env=penv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
+proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py"), str(PORT)], env=dict(penv, PYTHONUNBUFFERED="1"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
 for _ in range(60):
     try: http.client.HTTPConnection("127.0.0.1", PORT, timeout=1).request("GET", "/api/status"); break
     except OSError: time.sleep(0.2)
@@ -60,7 +60,7 @@ r, t = req("GET", "/api/records?account=sintetico-primera-llamada&kind=dossier",
 r, t = req("POST", "/api/director/ask", {"account": "sintetico-primera-llamada", "dossier": did, "question": "resumen"}, ck, cs)
 check("Director con clave cargada y ENABLE=0: respuesta determinista y CERO peticiones al proveedor", r.status == 200 and json.loads(t)["ai"]["mode"] == "SIN_IA" and not HITS)
 time.sleep(0.3); proc.terminate(); out = proc.communicate(timeout=10)[0]
-check("la salida del servidor muestra el archivo ENCONTRADO y los NOMBRES cargados, nunca la clave", "ENCONTRADO" in out and "OPENAI_API_KEY" in out and KEY not in out)
+check("la salida del servidor indica solo que la configuración local fue encontrada (sin rutas ni nombres) y nunca la clave", "Configuración local de IA: encontrada" in out and "OPENAI_API_KEY" not in out and KEY not in out)
 check("la clave del archivo no aparece en la BD ni en respuestas", KEY.encode() not in b"".join(open(x, "rb").read() for x in glob.glob(os.path.join(home, "t.db*"))) and KEY not in t)
 pf = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "preflight_primera_llamada.py")], env=penv, capture_output=True, text=True, timeout=60, cwd=ROOT)
 check("VERIFICAR (preflight) con la clave del archivo: dice DESHABILITADA, no imprime la clave, no hace red", pf.returncode == 0 and "DESHABILITADA" in pf.stdout and KEY not in pf.stdout + pf.stderr and "reconocible" in pf.stdout and not HITS)

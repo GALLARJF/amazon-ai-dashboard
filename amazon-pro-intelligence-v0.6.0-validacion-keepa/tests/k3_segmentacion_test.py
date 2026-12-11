@@ -1,6 +1,7 @@
 """K3 · Motor de segmentación competitiva: motor, validación contra clasificación de referencia, API, revisión manual, Director, persistencia y modo cloud. SIN red, SIN IA, SIN Keepa de pago."""
 import http.client, json, os, re, socket, sys, tempfile, threading
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "tests"))
+import cloud_fixtures as CF
 _real = socket.socket.connect
 def _guard(self, addr, *a, **k):
     if isinstance(addr, tuple) and addr and addr[0] not in ("127.0.0.1", "localhost", "::1"): raise OSError("RED BLOQUEADA")
@@ -161,9 +162,9 @@ check("0 llamadas Keepa tras reinicio", not KCALLS)
 import subprocess, time
 def libre():
     x = socket.socket(); x.bind(("127.0.0.1", 0)); q = x.getsockname()[1]; x.close(); return q
-cp = libre(); H = "demo.example.com"; cdb = os.path.join(tempfile.mkdtemp(), "c.db")
+CF_FACTORS = CF.Factors("admin"); cp = libre(); H = "demo.example.com"; cdb = os.path.join(tempfile.mkdtemp(), "c.db")
 env = {k: v for k, v in os.environ.items() if not k.startswith(("AMAZON_PRO", "KEEPA", "OPENAI"))}
-env.update(AMAZON_PRO_PUBLIC_HOST=H, AMAZON_PRO_DB=cdb, AMAZON_PRO_BACKUP_DIR=os.path.join(tempfile.mkdtemp(), "b"), AMAZON_PRO_ADMIN_PASSWORD="Admin-clave-larga-1", AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", AMAZON_PRO_AI_ENABLE="0", PORT=str(cp))
+env.update(AMAZON_PRO_PUBLIC_HOST=H, AMAZON_PRO_DB=cdb, AMAZON_PRO_BACKUP_DIR=os.path.join(tempfile.mkdtemp(), "b"), AMAZON_PRO_ADMIN_PASSWORD=CF.ADMIN_PW, AMAZON_PRO_NO_WORKER="1", AMAZON_PRO_KEEPA_ENABLE="0", AMAZON_PRO_AI_ENABLE="0", PORT=str(cp), **CF_FACTORS.env())
 proc = subprocess.Popen([sys.executable, "server.py"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 def creq(m, p, b=None, ck=None, csrf="", host=None):
     h = {"Host": host or H, "X-Forwarded-Proto": "https", "Origin": "https://" + (host or H), "Content-Type": "application/json"}
@@ -172,7 +173,7 @@ def creq(m, p, b=None, ck=None, csrf="", host=None):
 for _ in range(100):
     try: creq("GET", "/healthz"); break
     except OSError: time.sleep(0.1)
-st, lj, hd = creq("POST", "/api/login", {"username": "admin", "password": "Admin-clave-larga-1"}); ck = hd["Set-Cookie"].split("apisid=")[1].split(";")[0]; cs = lj["csrf"]
+st, lj, hd = creq("POST", "/api/login", {"username": "admin", "password": CF.ADMIN_PW, "otp": CF_FACTORS.code("admin")}); ck = hd["Set-Cookie"].split("apisid=")[1].split(";")[0]; cs = lj["csrf"]
 st1, imp2, _ = creq("POST", "/api/keepa/importar-evidencia", {"product": PID}, ck, cs); st2, jk, _ = creq("GET", "/api/eu/k3?product=" + PID, None, ck, cs)
 st3, jd, _ = creq("POST", "/api/eu/director", {"product": PID, "question": "¿Quiénes son los principales competidores de ACTIVCORE?", "use_ai": True}, ck, cs)
 check("RENDER (proceso cloud, HTTPS simulado): cookie Secure, K3 responde con 24 filas y el Director prioriza premium con Keepa/IA apagados", "Secure" in hd["Set-Cookie"] and st1 == 200 and st2 == 200 and jk["n_total"] == 24 and st3 == 200 and jd["ai"]["mode"] == "SIN_IA" and "COMPETIDORES DIRECTOS PREMIUM" in jd["answer"])
@@ -180,5 +181,5 @@ check("RENDER: Host ajeno rechazado (403) también en /api/eu/k3 y /healthz resp
 proc.terminate()
 try: out = proc.communicate(timeout=10)[0]
 except Exception: proc.kill(); out = ""
-check("RENDER: logs sin contraseñas ni cookies", "Admin-clave-larga-1" not in out and ck not in out)
+check("RENDER: logs sin contraseñas ni cookies", CF.ADMIN_PW not in out and ck not in out)
 print("%d/%d OK" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)

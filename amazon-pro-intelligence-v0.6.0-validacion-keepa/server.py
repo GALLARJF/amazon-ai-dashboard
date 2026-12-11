@@ -17,6 +17,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from backend import bench7 as B7, api_k4 as API4K, api6 as API6, api7 as API7, api_comercial as API8, ai as AI, coworkers as COW, engine as ENG, pilot as PILOT, synthetic as SY, envfile as ENVF, keepa as KP, activcore as AC, eu as EU, eu_director as EUD, catalog as CT, discovery as DSC, k3 as K3M, k3_service as K3S
 from backend.director import Director
+from backend.auth_policy import load_factors
+from backend.login_limit import LoginLimit
+from backend import security_monitor as MON
 from backend.store import Store, Forbidden
 from backend import conectores100 as C
 
@@ -24,9 +27,9 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 HOST = os.environ.get("AMAZON_PRO_BIND", "127.0.0.1")   # V1.0 cloud: 0.0.0.0 detrás del proxy HTTPS del proveedor
 PUBLIC_HOST = (os.environ.get("AMAZON_PRO_PUBLIC_HOST") or os.environ.get("RENDER_EXTERNAL_HOSTNAME") or "").strip().lower()   # p. ej. mi-app.onrender.com (sin esquema)
 CLOUD = bool(PUBLIC_HOST)
-STAGING = os.environ.get("AMAZON_PRO_STAGING") == "1"   # entorno de auditoría: datos sintéticos, SOLO LECTURA, sin servicios de pago
+STAGING = MON.staging_declared()   # entorno de auditoría: datos sintéticos, SOLO LECTURA, sin servicios de pago
 STAGING_LABEL = "STAGING · DATOS SINTÉTICOS · NO USAR PARA DECISIONES REALES"
-FORBIDDEN_ENV = ("KEEPA_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
+FORBIDDEN_ENV = ("KEEPA_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "AMAZON_PRO_AI_API_KEY",
                  "AMAZON_PRO_SPAPI_CLIENT_ID", "AMAZON_PRO_SPAPI_CLIENT_SECRET", "AMAZON_PRO_SPAPI_REFRESH_TOKEN",
                  "AMAZON_PRO_ADS_CLIENT_ID", "AMAZON_PRO_ADS_CLIENT_SECRET", "AMAZON_PRO_ADS_REFRESH_TOKEN",
                  "AMAZON_PRO_LIVE_SPAPI", "AMAZON_PRO_LIVE_ADS", "H10_API_KEY")   # convención ÚNICA de variables de Amazon (Corrección 4.1)
@@ -41,8 +44,14 @@ def staging_guard():
     return []
 
 
-if STAGING and staging_guard():
-    sys.exit("STAGING: variables de servicios de pago presentes (" + ", ".join(staging_guard()) + "). No se arranca. Elimínalas del entorno de staging.")
+if "amazon-pro-intelligence-staging-7cna.onrender.com" in (
+    PUBLIC_HOST, os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
+) and not STAGING:
+    sys.exit("Este servicio requiere AMAZON_PRO_STAGING=1.")
+if STAGING:
+    forbidden = staging_guard()
+    if forbidden:
+        sys.exit("STAGING: variables prohibidas: " + ", ".join(forbidden))
 
 CONNECTORS = {
     "sp-api": {"label": "Amazon SP-API", "env": ["AMAZON_PRO_SPAPI_CLIENT_ID", "AMAZON_PRO_SPAPI_CLIENT_SECRET", "AMAZON_PRO_SPAPI_REFRESH_TOKEN"], "live": "AMAZON_PRO_LIVE_SPAPI",
@@ -96,7 +105,21 @@ def _open(req, timeout):  # punto de sustitución en tests (sin red)
     return urllib.request.urlopen(req, timeout=timeout)
 
 
+CLOUD_CLOSED_CONNECTORS = frozenset({"ads"})   # Amazon Ads no está autorizado en cloud: cerrado en 5 puntos (habilitación, lectura, prueba, catálogo de operaciones y transporte)
+_ADS_HOSTS = frozenset(h for h in C.SERVICIOS["ads"]["hosts"])
+_SPAPI_CLOUD_PATH = re.compile(r"^/catalog/2022-04-01/items/[A-Z0-9]{10}$")
+
+
+def _cloud_denied(u):
+    """Defensa en profundidad en el transporte: en cloud ni Ads ni ninguna ruta SP-API distinta de getCatalogItem, aunque otra capa fallase."""
+    if not CLOUD: return False
+    if u.hostname in _ADS_HOSTS: return True
+    if u.hostname in C.SERVICIOS["spapi"]["hosts"] and not _SPAPI_CLOUD_PATH.match(u.path): return True
+    return False
+
+
 def _allowed(method, u):
+    if _cloud_denied(u): return False
     for m, h, p in READ_ONLY_ALLOW:
         if method != m: continue
         hok = h.match(u.hostname or "") if hasattr(h, "match") else u.hostname == h
@@ -116,6 +139,8 @@ def guarded_request(method, url, data=None, headers=None, timeout=15, raw=False)
 
 # ---- Capa de servicio de lectura de Amazon (usa el adaptador; TODA salida pasa por guarded_request) ----
 AMZ = {"sp-api": "spapi", "ads": "ads"}
+CLOUD_SPAPI_READS = frozenset({"catalog_item"})
+SPAPI_ES_MARKETPLACE = "A1RKKUPIHCS9HS"
 def _amz_transport(url, hdr): return json.loads(guarded_request("GET", url, headers=hdr)[1])
 def _amz_post(url, data, hdr): return json.loads(guarded_request("POST", url, data, hdr)[1])
 def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)[1]
@@ -123,6 +148,20 @@ def _amz_download(url): return guarded_request("GET", url, raw=True, timeout=30)
 
 def amazon_leer(conn, op, params, max_pages=None):
     """Única función con la que la aplicación lee de Amazon: doble activación (AMAZON_PRO_CONNECTORS + AMAZON_PRO_LIVE_*) y solo operaciones de lectura declaradas."""
+    if CLOUD and conn in CLOUD_CLOSED_CONNECTORS:
+        raise Blocked("servicio fuera del alcance cloud")
+    if CLOUD and conn == "sp-api":
+        if op not in CLOUD_SPAPI_READS:
+            raise Blocked("operación fuera del alcance SP-API cloud")
+        allowed_asins = {
+            entry.strip()
+            for entry in os.environ.get("AMAZON_PRO_SPAPI_OWN_ASINS", "").split(",")
+            if entry.strip()
+        }
+        asin = params.get("asin")
+        if not isinstance(asin, str) or asin not in allowed_asins:
+            raise Blocked("ASIN fuera del catálogo autorizado")
+        params = {"asin": asin, "marketplaceIds": SPAPI_ES_MARKETPLACE, "includedData": "summaries"}
     svc = C.Conector(AMZ[conn], os.environ)
     return svc.leer(op, params, modo="REAL", habilitado=conn in enabled_connectors(), transport=_amz_transport, post=_amz_post, download=_amz_download, max_pages=max_pages or C.MAX_PAGES_DEFAULT)
 
@@ -134,6 +173,8 @@ def run_test(name):
             s, t = guarded_request("GET", "https://api.keepa.com/token?key=" + urllib.parse.quote(os.environ.get("KEEPA_API_KEY") or os.environ.get("KEEPA_KEY") or ""))
             return s == 200 and "tokensLeft" in t, "KEEPA_HTTP_%d" % s
         if name in AMZ:
+            if CLOUD and name in CLOUD_CLOSED_CONNECTORS | {"sp-api"}:
+                return False, "SIN_PRUEBA"
             amazon_leer(name, "participations" if name == "sp-api" else "profiles", {})
             return True, ("SPAPI" if name == "sp-api" else "ADS") + "_HTTP_200"
         return False, "SIN_PRUEBA"
@@ -154,7 +195,8 @@ STATE = {"admin_token": None, "recent": [], "cool": {}}
 
 def enabled_connectors():
     if STAGING: return set()   # staging: ningún conector activo, pase lo que pase con las variables
-    return {x.strip() for x in os.environ.get("AMAZON_PRO_CONNECTORS", "").split(",") if x.strip()} & set(CONNECTORS)
+    en = {x.strip() for x in os.environ.get("AMAZON_PRO_CONNECTORS", "").split(",") if x.strip()} & set(CONNECTORS)
+    return en - CLOUD_CLOSED_CONNECTORS if CLOUD else en   # Ads: cerrado por defecto en cloud aunque figure por error en AMAZON_PRO_CONNECTORS
 
 
 def status():
@@ -179,7 +221,7 @@ def status():
 
 
 # ---- Estado V0.3 ---------------------------------------------------------------------------------
-APP = {"store": None, "director": None, "cfg_fn": AI.config, "login_fail": {}}
+APP = {"store": None, "director": None, "cfg_fn": AI.config}
 CSV_FIELDS = ["name", "asin", "priceGross", "shipping", "packUnits", "contentValue", "source", "date", "rating", "reviews"]
 MAX_BODY = 1_500_000
 KIND_WRITE = {"dossier"}
@@ -249,7 +291,7 @@ class H(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         allowed_hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
         if CLOUD:   # solo el nombre público configurado, por HTTPS (el proxy del proveedor termina TLS)
-            if (self.headers.get("Host") or "").lower() != PUBLIC_HOST or self.headers.get("X-Forwarded-Proto", "https") != "https":
+            if (self.headers.get("Host") or "").lower() != PUBLIC_HOST or self.headers.get("X-Forwarded-Proto") != "https":
                 return False
             o = self.headers.get("Origin")
             return o is None or o == "https://" + PUBLIC_HOST
@@ -276,6 +318,10 @@ class H(BaseHTTPRequestHandler):
                 if not hmac.compare_digest(self.headers.get("X-CSRF-Token") or "", s["csrf"]):
                     self._json({"error": "CSRF inválido"}, 403); return None
                 return s
+            if CLOUD:
+                path = urllib.parse.urlsplit(self.path).path
+                if not STAGING or path in ("/api/audit", "/api/ai/usage", "/api/ai/calls") or path.startswith(("/api/v07/respaldo", "/api/keepa/")):
+                    return self._viewer_denied()
             s = {**s, "role": "admin", "viewer": True}
             return s
         if write and not hmac.compare_digest(self.headers.get("X-CSRF-Token") or "", s["csrf"]):
@@ -285,21 +331,25 @@ class H(BaseHTTPRequestHandler):
     def _staging_denied(self):
         try:
             _s = APP["store"].session(self._token()); _v = bool(_s and _s["role"] == "viewer")
-            APP["store"].audit(None, "viewer" if _v else "staging", "viewer.write_blocked" if _v else "staging.write_blocked", {"method": self.command, "path": urllib.parse.urlparse(self.path).path[:120]})
+            APP["store"].audit(None, "viewer" if _v else "staging", "viewer.write_blocked" if _v else "staging.write_blocked", {"method": self.command})
         except Exception: pass
         return self._json({"error": "staging de solo lectura: ningún rol puede modificar ni ejecutar nada"}, 403) and None
 
     def _viewer_denied(self):
-        try: APP["store"].audit(None, "viewer", "viewer.write_blocked", {"method": self.command, "path": urllib.parse.urlparse(self.path).path[:120]})
+        read = self.command in ("GET", "HEAD")
+        try: APP["store"].audit(None, "viewer", "viewer.read_blocked" if read else "viewer.write_blocked", {"method": self.command})
         except Exception: pass
-        return self._json({"error": "solo lectura: el rol viewer no puede modificar ni ejecutar nada"}, 403) and None
+        message = "lectura no permitida para el visor" if read else "solo lectura: el rol viewer no puede modificar ni ejecutar nada"
+        return self._json({"error": message}, 403)
 
-    def _body(self):
+    def _body(self, max_bytes=MAX_BODY):
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
             self._json({"error": "se requiere application/json"}, 415); return None
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > MAX_BODY:
+            if n < 0:
+                raise ValueError
+            if n > max_bytes:
                 self._json({"error": "cuerpo demasiado grande"}, 413); return None
             b = json.loads(self.rfile.read(n) or b"{}")
             if not isinstance(b, dict):
@@ -321,6 +371,12 @@ class H(BaseHTTPRequestHandler):
         if not self._local_origin_ok():
             return self._json({"error": "origen no permitido"}, 403)
         if path == "/api/status":
+            if CLOUD:   # exposición pública ≠ acceso sin autenticar: el estado de conectores (nombres de variables ausentes) exige sesión; fuera de staging, administrador
+                _s = APP["store"].session(self._token())
+                if not _s:
+                    return self._json({"error": "sesión requerida"}, 401)
+                if not STAGING and _s["role"] != "admin":
+                    return self._json({"error": "solo administrador"}, 403)
             return self._json(status())
         if path.startswith("/api/"):
             return self._api_get(path, q)
@@ -364,7 +420,14 @@ class H(BaseHTTPRequestHandler):
         """Lectura de Amazon (SP-API / Ads) SOLO LECTURA: GET interno que usa el adaptador. Sin conector habilitado y con LIVE=1 no hay ninguna salida de red."""
         s = self._sess()
         if not s: return
-        if path == "/api/amazon/ops": return self._json({"solo_lectura": True, "operaciones": C.catalogo_ops(), "escritura": "NO IMPLEMENTADA"})
+        if path == "/api/amazon/ops":
+            ops = C.catalogo_ops()
+            if CLOUD:
+                ops["spapi"] = {name: ops["spapi"][name] for name in sorted(CLOUD_SPAPI_READS)}
+                for closed in CLOUD_CLOSED_CONNECTORS: ops.pop(closed, None)
+            return self._json({"solo_lectura": True, "operaciones": ops, "escritura": "NO IMPLEMENTADA"})
+        if STAGING or (CLOUD and s["role"] != "admin"):
+            return self._json({"error": "lectura externa no permitida"}, 403)
         one = lambda k: (q.get(k) or [""])[0]
         conn, op = one("service"), one("op")
         if conn not in AMZ: return self._json({"error": "servicio no válido (sp-api | ads)"}, 400)
@@ -386,6 +449,27 @@ class H(BaseHTTPRequestHandler):
 
     def _api_get(self, path, q):
         st = APP["store"]
+        if path == "/api/security/alerts":
+            session = st.session(self._token())
+            if not session:
+                return self._json({"error": "sesión requerida"}, 401)
+            if session["role"] != "admin":
+                return self._json({"error": "solo administrador"}, 403)
+            with st.lock:
+                alerts = MON.summary(st.db)
+            st.audit(None, session["username"], "security.alerts.view", {})
+            return self._json({"deliveries": alerts})
+        if path == "/api/security/channel-failures":
+            session = st.session(self._token())
+            if not session:
+                return self._json({"error": "sesión requerida"}, 401)
+            if session["role"] != "admin":
+                return self._json({"error": "solo administrador"}, 403)
+            with st.lock:
+                failures = MON.channel_failures(st.db)
+                health = MON.channel_health(st.db)
+            st.audit(None, session["username"], "security.channel_failures.view", {})
+            return self._json({"failures": failures, "health": health})
         if path.startswith(("/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")):
             s = self._sess()
             if not s:
@@ -640,17 +724,23 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/connectors/test":
             return self._connector_test()
         if path == "/api/login":
-            b = self._body()
+            b = self._body(max_bytes=8192)
             if b is None:
                 return
-            ip = self.client_address[0]; k = ip + "|" + str(b.get("username"))[:40]; now_ = time.time()
-            fails = [t for t in APP["login_fail"].get(k, []) if now_ - t < 60]
-            if len(fails) >= 5:
-                return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
-            r = APP["store"].login(str(b.get("username") or ""), str(b.get("password") or ""))
-            if not r:
-                APP["login_fail"][k] = fails + [now_]
+            username, password = b.get("username"), b.get("password")
+            if not isinstance(username, str) or not username.isidentifier() or len(username) > 128:
                 return self._json({"error": "credenciales inválidas"}, 401)
+            if not isinstance(password, str) or not password or len(password) > 1024:
+                return self._json({"error": "credenciales inválidas"}, 401)
+            limit = APP["login_limit"]
+            if not limit.acquire(username.casefold()):
+                return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
+            try:
+                r = APP["store"].login(username, password, b.get("otp"))
+            finally:
+                limit.release()
+            if not r:
+                return self._json({"error": "acceso denegado. Verifica usuario, contraseña y código si corresponde."}, 401)
             s = APP["store"].session(r["token"])
             return self._json({"user": s["username"], "role": s["role"], "csrf": r["csrf"]}, extra={"Set-Cookie": f"{COOKIE}={r['token']}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800" + ("; Secure" if CLOUD else "")})
         if not path.startswith("/api/"):
@@ -801,9 +891,15 @@ class H(BaseHTTPRequestHandler):
         return self._json({"error": "no encontrado"}, 404)
 
     def _connector_test(self):
+        if CLOUD:
+            session = self._sess(write=True)
+            if not session:
+                return
+            if session["role"] != "admin":
+                return self._json({"error": "solo administrador"}, 403)
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
             return self._json({"error": "se requiere application/json"}, 415)
-        if not hmac.compare_digest(self.headers.get("X-Admin-Token") or "", STATE["admin_token"] or "\0"):
+        if not CLOUD and not hmac.compare_digest(self.headers.get("X-Admin-Token") or "", STATE["admin_token"] or "\0"):
             return self._json({"error": "token de administrador requerido"}, 401)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -812,7 +908,7 @@ class H(BaseHTTPRequestHandler):
             name = json.loads(self.rfile.read(n) or b"{}").get("name")
         except Exception:
             return self._json({"error": "JSON inválido"}, 400)
-        if name not in TESTABLE:
+        if name not in TESTABLE or (CLOUD and name in CLOUD_CLOSED_CONNECTORS):
             return self._json({"error": "conector no probable"}, 404)
         if name not in enabled_connectors():
             return self._json({"error": "conector deshabilitado (AMAZON_PRO_CONNECTORS)"}, 403)
@@ -839,10 +935,13 @@ class H(BaseHTTPRequestHandler):
     do_DELETE = do_PATCH = do_PUT
     do_DELETE = do_PATCH = do_PUT
 
-    def log_message(self, fmt, *a):
-        if CLOUD:   # registro de acceso sin cookies, cabeceras ni cuerpos (el proveedor lo conserva en sus logs)
-            try: print("%s %s" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), (fmt % a)[:200]), flush=True)
-            except Exception: pass
+    def log_request(self, code="-", size="-"):
+        if CLOUD:
+            method = self.command if self.command in {"GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"} else "OTHER"
+            print(json.dumps({"event": "http.request", "method": method, "status": code}), flush=True)
+
+    def log_message(self, fmt, *args):
+        pass
 
 
 def bootstrap(store, admin_password=None):
@@ -891,9 +990,10 @@ def rotate_credentials(store):
     """V1.0 cloud: recuperación del administrador y rotación de contraseñas SIN chat. El propietario cambia el secreto en el panel del proveedor y pone AMAZON_PRO_ROTATE="admin,sergio";
     al arrancar se aplican (mín. 12 caracteres), se cierran las sesiones de esos usuarios y se audita sin contraseñas. Después conviene quitar AMAZON_PRO_ROTATE (reaplicarlo es inofensivo)."""
     hechos = []
+    recovery_users = {name.strip() for name in (os.environ.get("AMAZON_PRO_RECOVER_USERS") or "").split(",")}
     for name in [x.strip() for x in (os.environ.get("AMAZON_PRO_ROTATE") or "").split(",") if x.strip()]:
         var = "AMAZON_PRO_ADMIN_PASSWORD" if name == "admin" else "AMAZON_PRO_PASSWORD_" + name.upper()
-        try: store.rotate_password(name, os.environ.get(var) or ""); hechos.append(name)
+        try: store.rotate_password(name, os.environ.get(var) or "", recovery=name in recovery_users); hechos.append(name)
         except (ValueError, LookupError) as e: print("rotación omitida para", name, "-", type(e).__name__, flush=True)
     return hechos
 
@@ -904,6 +1004,7 @@ def backup_loop(db_path, every_h=24, keep=7):
     while True:
         try:
             r = RB.respaldar(db_path, d); print("respaldo creado:", os.path.basename(r["fichero"]), r["sha256"][:12], flush=True)
+            APP["store"].audit(None, "system", "backup.ok", {"bytes": r["bytes"]})
             olds = sorted(f for f in os.listdir(d) if f.endswith(".db"))
             for f in olds[:-keep]:
                 for x in (f, f + ".sha256"):
@@ -911,7 +1012,32 @@ def backup_loop(db_path, every_h=24, keep=7):
                     except OSError: pass
         except Exception as e:  # noqa: BLE001
             print("respaldo FALLÓ:", type(e).__name__, flush=True)
+            APP["store"].audit(None, "system", "backup.fail", {})
         time.sleep(every_h * 3600)
+
+
+def monitor_loop(store, sender, max_backup_age):
+    started = time.time()
+    last_health = 0.0
+    while True:
+        try:
+            with store.lock:
+                health = MON.channel_health(store.db)
+            if time.time() - last_health >= (3600 if health["ok"] else 300):
+                last_health = time.time()
+                print(json.dumps({"event": "security.channel_health", **health}), flush=True)
+            cutoff = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - max_backup_age))
+            with store.lock:
+                latest = store.db.execute("SELECT MAX(ts) FROM audit WHERE action='backup.ok'").fetchone()[0]
+                already = store.db.execute("SELECT MAX(ts) FROM audit WHERE action='backup.stale'").fetchone()[0]
+                if ((latest and latest <= cutoff and (not already or already < latest))
+                        or (not latest and not already and time.time() - started > max_backup_age)):
+                    store.audit(None, "system", "backup.stale", {})
+            if sender is not None:
+                MON.drain(store, sender)
+        except Exception:
+            print('{"event":"security.monitor_error"}', flush=True)
+        time.sleep(30)
 
 
 def svc_for(pid):
@@ -926,12 +1052,20 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
     STATE["admin_token"] = admin_token or os.environ.get("AMAZON_PRO_ADMIN_TOKEN") or secrets.token_urlsafe(24)
     os.makedirs(os.path.join(ROOT, "data"), exist_ok=True)
     _dbp = db_path or os.environ.get("AMAZON_PRO_DB") or os.path.join(ROOT, "data", "amazon_pro.db")
+    restored = False
     if _dbp != ":memory:":
         from backend import respaldo100 as _RB
         _res = _RB.aplicar_pendiente(_dbp)
+        restored = bool(_res and _res.get("restaurado"))
         if _res: print("restauración pendiente:", "APLICADA" if _res.get("restaurado") else "RECHAZADA (" + str(_res.get("motivo"))[:120] + ")", flush=True)
         _RB.abrir_seguro(_dbp)   # V1.0: una BD dañada detiene el arranque con mensaje claro y SIN tocarla
-    APP["store"] = Store(_dbp)
+    factors = load_factors(os.environ.get("AMAZON_PRO_MFA_CONFIG"))
+    require_mfa = CLOUD and (not STAGING or bool(factors))
+    APP["store"] = Store(_dbp, factors=factors, require_mfa=require_mfa)
+    if CLOUD or restored:
+        APP["store"].revoke_sessions()
+    if restored:
+        APP["store"].protect_restored_factors()
     APP["cfg_fn"] = cfg_fn or AI.config
     APP["director"] = Director(APP["store"], APP["cfg_fn"])
     APP["keepa_env"] = keepa_env_fn or (lambda: None)  # None → os.environ (cargado desde keepa.env al arrancar)
@@ -942,7 +1076,7 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
     APP["disc"] = DSC.Discovery(APP["store"], APP["keepa"], APP["catalog"], svc_for)
     APP["_svc"] = svc_for
     API6.setup(APP, svc_for)
-    APP["login_fail"] = {}
+    APP["login_limit"] = LoginLimit()
     srv = ThreadingHTTPServer((HOST, port), H)
     srv.initial_admin_password = bootstrap(APP["store"], admin_password)
     srv.seeded_users = seed_users(APP["store"]) + seed_viewers(APP["store"])
@@ -951,17 +1085,22 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
 
 
 if __name__ == "__main__":
+    os.umask(0o077)
+    from backend import arranque as _ARR
+    _rechazo = _ARR.exigir(os.environ)   # fail-closed ANTES de crear carpetas, abrir la base o el puerto
+    if _rechazo: sys.exit(_rechazo)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT") or 8765)
     os.makedirs(os.path.join(ROOT, "data"), exist_ok=True)
     if CLOUD and len(os.environ.get("AMAZON_PRO_ADMIN_PASSWORD") or "") < 12:
         sys.exit("MODO CLOUD: define el secreto AMAZON_PRO_ADMIN_PASSWORD (mínimo 12 caracteres) en el panel del proveedor. No se arranca sin él (no se imprimen contraseñas en los logs).")
     if CLOUD:   # K1: valores prudentes por defecto en la nube (el propietario puede cambiarlos en el panel; nunca activan Keepa por sí solos)
         os.environ.setdefault("AMAZON_PRO_KEEPA_REQUIRE_APPROVAL", "1"); os.environ.setdefault("AMAZON_PRO_KEEPA_MISSION_CAP", "60")
-    _ef = ENVF.load()  # configuración de IA desde el archivo local seguro (fuera del proyecto)
-    _kf = ENVF.load(ENVF.keepa_path())  # configuración de Keepa (fuera del proyecto)
+    if not CLOUD and not STAGING:
+        _ef = ENVF.load()
+        _kf = ENVF.load(ENVF.keepa_path())
+        print("Configuración local de IA:", "encontrada" if _ef["found"] else "no encontrada")
+        print("Configuración local de Keepa:", "encontrada" if _kf["found"] else "no encontrada")
     srv = make_server(port)
-    print(f"Archivo de configuración de IA: {_ef['path']} → " + ("ENCONTRADO" if _ef["found"] else "NO existe todavía (la IA seguirá desactivada)") + (f" · ajustes cargados: {', '.join(_ef['names_loaded'])}" if _ef["names_loaded"] else ""))
-    print("Archivo de configuración de Keepa: " + _kf["path"] + " → " + ("ENCONTRADO" if _kf["found"] else "NO existe todavía (Keepa desactivado)"))
     print(f"Amazon Pro Intelligence V1.0.0-candidata → " + (f"https://{PUBLIC_HOST} (modo cloud, solo HTTPS, con inicio de sesión)" if CLOUD else f"http://localhost:{port}  (solo 127.0.0.1)"))
     print("Conectores habilitados:", ", ".join(sorted(enabled_connectors())) or "NINGUNO (por defecto)")
     print("IA:", AI.public_status(AI.config())["status"])
@@ -971,7 +1110,10 @@ if __name__ == "__main__":
         print("usuarios creados desde variables secretas:", ", ".join(srv.seeded_users) or "ninguno nuevo", flush=True)
         if srv.rotated_users: print("contraseñas rotadas para:", ", ".join(srv.rotated_users), "(quita AMAZON_PRO_ROTATE cuando termines)", flush=True)
         _dbp_ = os.environ.get("AMAZON_PRO_DB") or os.path.join(ROOT, "data", "amazon_pro.db")
-        threading.Thread(target=backup_loop, args=(_dbp_, float(os.environ.get("AMAZON_PRO_BACKUP_HOURS") or 24)), daemon=True).start()
+        backup_hours = float(os.environ.get("AMAZON_PRO_BACKUP_HOURS") or 24)
+        sender = MON.start_sender(APP["store"], staging=STAGING)
+        threading.Thread(target=backup_loop, args=(_dbp_, backup_hours), daemon=True).start()
+        threading.Thread(target=monitor_loop, args=(APP["store"], sender, (backup_hours + 1) * 3600), daemon=True).start()
     if not os.environ.get("AMAZON_PRO_ADMIN_TOKEN") and not CLOUD:
         print("Token de administrador de conectores (solo esta sesión):", STATE["admin_token"])
     if not os.environ.get("AMAZON_PRO_NO_WORKER"):  # trabajador en segundo plano: ejecuta SOLO tareas permitidas (N1/N2); lo demás espera aprobación
