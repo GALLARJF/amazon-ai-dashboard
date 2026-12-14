@@ -262,8 +262,13 @@ def parse_competitors_csv(text):
 # ---- HTTP ----------------------------------------------------------------------------------------
 STATIC_OK = re.compile(r"^/(js/[a-z0-9_\-]+\.js)$")
 if STAGING: READ_ONLY_ALLOW = []   # staging: ninguna salida a Internet
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8"}
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+         ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json"}
+# Iconos/manifest AHT PRO: lista CERRADA de rutas (ninguna ruta derivada de la petición), públicos (sin datos), sin service worker ni caché de datos autenticados
+ICONOS = {"/favicon.ico": "assets/icons/favicon.ico", "/icons/favicon-32.png": "assets/icons/favicon-32.png", "/icons/apple-touch-icon.png": "assets/icons/apple-touch-icon.png",
+          "/icons/icon-192.png": "assets/icons/icon-192.png", "/icons/icon-512.png": "assets/icons/icon-512.png", "/icons/icon-maskable-512.png": "assets/icons/icon-maskable-512.png",
+          "/manifest.webmanifest": "assets/icons/manifest.webmanifest"}
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 SEC = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
        "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "no-store"}
@@ -384,8 +389,8 @@ class H(BaseHTTPRequestHandler):
             f = "index.html"
         elif path in ("/styles.css", "/styles7.css"):
             f = path[1:]
-        elif path == "/favicon.ico":
-            return self._send(204)
+        elif path in ICONOS:
+            f = ICONOS[path]
         else:
             m = STATIC_OK.match(path)
             f = m.group(1) if m else None
