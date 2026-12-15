@@ -54,6 +54,8 @@ jobs:
           tools/ci_sin_red.sh python tests/envfile_test.py
           tools/ci_sin_red.sh python tests/arranque_failclosed_test.py
           tools/ci_sin_red.sh python tests/plantilla_frankfurt_test.py
+          tools/ci_sin_red.sh python tests/icono_aht_pro_test.py
+          tools/ci_sin_red.sh python tests/alta_individual_test.py
       - name: "FASE 3c · Alertas y registro"
         run: |
           tools/ci_sin_red.sh python tests/alert_access_test.py
