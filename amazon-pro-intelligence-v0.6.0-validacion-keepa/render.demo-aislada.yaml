@@ -1,0 +1,46 @@
+# Blueprint de DEMO AISLADA (ONBOARDING-008) — PROPUESTA, SOLO LECTURA. NO se aplica sin orden expresa. Servicio y disco NUEVOS: no toca Frankfurt ni producción.
+# Datos SINTÉTICOS únicamente. Sin Amazon, Keepa, IA ni SP-API. Coste estimado: Starter 7 USD/mes + disco 1 GB 0,25 USD/mes (requiere autorización de gasto).
+services:
+  - type: web
+    name: amazon-pro-intelligence-demo
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    branch: candidate/onboarding-demo-008
+    rootDir: amazon-pro-intelligence-v0.6.0-validacion-keepa
+    autoDeploy: false
+    healthCheckPath: /healthz
+    disk:
+      name: datos-demo
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: AMAZON_PRO_STAGING
+        value: "1"
+      - key: AMAZON_PRO_ONBOARDING
+        value: "1"
+      - key: AMAZON_PRO_BIND
+        value: 0.0.0.0
+      - key: AMAZON_PRO_DB
+        value: /data/amazon_pro.db
+      - key: AMAZON_PRO_BACKUP_DIR
+        value: /data/backups
+      - key: AMAZON_PRO_CONNECTORS
+        value: ""
+      - key: AMAZON_PRO_AI_ENABLE
+        value: "0"
+      - key: AMAZON_PRO_KEEPA_ENABLE
+        value: "0"
+      - key: AMAZON_PRO_NO_WORKER
+        value: "1"
+      - key: AMAZON_PRO_SEED_USERS
+        value: ""
+      - key: AMAZON_PRO_SEED_VIEWERS
+        value: ""
+      - key: AMAZON_PRO_ADMIN_PASSWORD   # la escribe el propietario en el panel; nunca en chat ni en GitHub
+        sync: false
+      - key: AMAZON_PRO_MFA_CONFIG        # factor TOTP del administrador, generado por el propietario; nunca en chat ni en GitHub
+        sync: false
+      - key: AMAZON_PRO_SEED_KEY          # clave maestra de la demo (tools/generar_clave_maestra.py), custodia separada de BD y respaldos
+        sync: false
+      # NO definir nunca: KEEPA_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, AMAZON_PRO_SPAPI_*, AMAZON_PRO_ADS_*, AMAZON_PRO_LIVE_*, AMAZON_PRO_VIEWER_PRODUCCION.

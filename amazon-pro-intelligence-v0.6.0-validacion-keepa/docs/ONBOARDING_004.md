@@ -98,3 +98,6 @@ Administración › Usuarios: (1) **Confirmar** con contraseña + código TOTP n
 - Concurrencia global de scrypt acotada: `SCRYPT_PARALELO = 4` (≈64 MiB de los 512 MB), semáforo en `Store._hash`.
 - `_enrolling` es de solo lectura; la caducidad se aplica con `sweep()` en su propia transacción con commit, al inicio de `set_password`/`confirm`/`current_enrollment`; no queda transacción implícita abierta.
 - Procedimiento de despliegue: ver `DESPLIEGUE_STAGING_ONBOARDING_006.md`.
+
+## 15. Cierre ONBOARDING-007 (ACL de copia_externa / respaldo_remoto en Windows)
+Causa: Python 3.12 crea las carpetas con modo 0o700 en Windows con ACE **explícitas** para Administradores y Derechos de propietario; `icacls /inheritance:r` solo retira las heredadas, los ficheros hijos las heredaban y `exigir_acl` las toleraba. Corrección mínima: `proteger_acl` retira por SID esas ACE en la misma orden; `exigir_acl(estricto=True)` (solo usuario actual + SYSTEM) en carpetas de trabajo, ficheros (comprobados **vacíos, antes de escribir datos**) y resultado publicado; las carpetas preexistentes elegidas por el usuario mantienen el criterio tolerante documentado. Pruebas: `tests/acl_estricta_test.py` (SDDL sintéticos + Windows real con reproducción, SID efectivos, create/restore y negativo). Evaluación del visor: `VISOR_DEMOSTRACION_007.md`.

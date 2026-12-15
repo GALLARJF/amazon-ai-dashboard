@@ -172,7 +172,7 @@ class FakeWin:
         if self.sin: raise FileNotFoundError("icacls")
         if "/save" in cmd:
             open(cmd[cmd.index("/save") + 1], "wb").write(("\ufeff" + cmd[1] + "\r\n" + self.sddl(cmd[1]) + "\r\n").encode("utf-16-le")); return subprocess.CompletedProcess(cmd, 0, "", "")
-        if "/inheritance:r" in cmd: self.acl[cmd[1]] = [a[1:].split(":")[0] for a in cmd if a.startswith("*")]; return subprocess.CompletedProcess(cmd, 0, "", "")
+        if "/inheritance:r" in cmd: self.acl[cmd[1]] = [a[1:].split(":")[0] for a in cmd[:cmd.index("/remove:g") if "/remove:g" in cmd else len(cmd)] if a.startswith("*")]; return subprocess.CompletedProcess(cmd, 0, "", "")
         raise AssertionError(cmd)
 def en_windows(fake):
     RR._es_windows = lambda: True; RR._ejecutar = fake
@@ -189,7 +189,7 @@ try:
 finally: os.open = _open; fuera_de_windows()
 grants = [c for c in fk.cmds if "/inheritance:r" in c]; i_grant = next(i for i, o in enumerate(orden) if o[0] == "icacls" and o[2]); i_open = next(i for i, o in enumerate(orden) if o[0] == "open")
 check("Windows (simulado): la carpeta nueva se restringe con icacls /inheritance:r ANTES de crear el primer fichero", len(grants) == 1 and i_grant < i_open, "(orden: icacls en %d, primer open en %d)" % (i_grant, i_open))
-grant_principals = [arg.split(":", 1)[0] for arg in grants[0] if arg.startswith("*")] if grants else []
+grant_principals = [arg.split(":", 1)[0] for arg in grants[0][:grants[0].index("/remove:g") if "/remove:g" in grants[0] else len(grants[0])] if arg.startswith("*")] if grants else []
 check("Windows (simulado): concede solo al usuario actual y SYSTEM por SID y verifica la ACL",
       sorted(grant_principals) == sorted(["*" + SID_U, "*S-1-5-18"])
       and grants[0].count("/grant:r") == 2 and any("/save" in c for c in fk.cmds))
