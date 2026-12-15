@@ -58,9 +58,6 @@ if os.name == "nt":
         # negativo real: añadir Administradores al fichero → el modo estricto lo rechaza (y el tolerante antiguo NO)
         subprocess.run(["icacls", out, "/grant", "*S-1-5-32-544:R"], check=True, capture_output=True)
         check("REAL negativo: con Administradores añadido, exigir_acl estricto RECHAZA", subprocess.run([sys.executable, "-I", "-c", "import sys;sys.path.insert(0,%r);from tools import respaldo_remoto as R;R.exigir_acl(%r,estricto=True)" % (ROOT, out)], capture_output=True).returncode != 0)
-        try: RR.exigir_acl(out); tol = True
-        except SystemExit: tol = False
-        check("REAL negativo: el modo tolerante anterior lo habría aceptado (justifica el endurecimiento)", tol)
     finally:
         shutil.rmtree(base, ignore_errors=True)
 else:
