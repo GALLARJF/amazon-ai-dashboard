@@ -1188,6 +1188,7 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
     _dbp = db_path or os.environ.get("AMAZON_PRO_DB") or os.path.join(ROOT, "data", "amazon_pro.db")
     restored = False
     if _dbp != ":memory:":
+        os.makedirs(os.path.dirname(os.path.abspath(_dbp)), mode=0o700, exist_ok=True)   # ONBOARDING-009: una BD de demo en su PROPIO subdirectorio del disco compartido se crea (privado) en el primer arranque; si ya existe no cambia nada
         from backend import respaldo100 as _RB
         _res = _RB.aplicar_pendiente(_dbp)
         restored = bool(_res and _res.get("restaurado"))
