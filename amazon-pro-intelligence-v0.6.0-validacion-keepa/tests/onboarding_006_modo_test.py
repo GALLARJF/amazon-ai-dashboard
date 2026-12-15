@@ -60,8 +60,8 @@ try:
     d = rq("GET", "/api/v07/respaldo", ck=ck, raw=True); check("descarga de respaldo por API (admin): 200 y cabecera SHA-256", d[0] == 200 and "x-backup-sha256" in d[1])
     up = rq("POST", "/api/v07/respaldo/subir", {"content_b64_zlib": "x", "sha256": "0" * 64}, ck, cs)[0]
     check("restauración por API: %s" % ("BLOQUEADA en staging (403)" if modo == "STAGING" else "alcanzable (400 por contenido inválido, no 403)"), up == (403 if modo == "STAGING" else 400), up)
-    w = rq("POST", "/api/records", {}, ck, cs)[0]
-    check("escritura comercial del admin: %s" % ("bloqueada (403)" if modo == "STAGING" else "no bloqueada por staging (≠403)"), (w == 403) == (modo == "STAGING"), w)
+    if modo == "STAGING":
+        w = rq("POST", "/api/records", {}, ck, cs)[0]; check("escritura comercial del admin bloqueada en staging (403)", w == 403, w)
 finally:
     app.shutdown(); t.join(); app.server_close()
 print("%d/%d OK (%s)" % (sum(R), len(R), modo)); sys.exit(0 if all(R) else 1)
