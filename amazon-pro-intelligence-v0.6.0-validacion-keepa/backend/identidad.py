@@ -19,6 +19,7 @@ DEFAULT_TTL_H = 72
 MAX_TTL_H = 24 * 14
 ENROLL_TTL = 15 * 60
 MAX_CONFIRM_FAILURES = 5
+MAX_PASSWORD_SETS = 5   # intentos costosos (scrypt) por sesión de alta
 REAUTH_TTL = 5 * 60
 USER_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{2,63}$")
 KEY_RE = re.compile(r"^(v[0-9]{1,4}):([A-Za-z0-9+/]{43}=)$")
@@ -28,7 +29,7 @@ CREATE TABLE IF NOT EXISTS invitations(
   id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT NOT NULL UNIQUE, username TEXT NOT NULL, role TEXT NOT NULL, accounts TEXT NOT NULL,
   kind TEXT NOT NULL, state TEXT NOT NULL, created_by TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL,
   enroll_hash TEXT, enroll_expires REAL, pw_salt BLOB, pw_hash BLOB, seed_ver TEXT, seed_nonce BLOB, seed_ct BLOB,
-  failures INTEGER NOT NULL DEFAULT 0, closed_at REAL);
+  failures INTEGER NOT NULL DEFAULT 0, pw_sets INTEGER NOT NULL DEFAULT 0, closed_at REAL);
 CREATE TABLE IF NOT EXISTS factor_store(
   username TEXT PRIMARY KEY, key_version TEXT NOT NULL, nonce BLOB NOT NULL, ciphertext BLOB NOT NULL, updated_at REAL NOT NULL);
 """
@@ -103,6 +104,7 @@ class Identity:
         self._reauth = {}   # token_hash de sesión -> expira (solo memoria)
         with self.lock, store.db:
             store.db.executescript(SCHEMA)
+            self._expire()   # al arrancar: limpia secretos de invitaciones ya cerradas
 
     # ---- factor TOTP: lectura cifrada ---------------------------------------------------------------
     def secret_for(self, username):
@@ -127,6 +129,11 @@ class Identity:
                 ver, nonce, ct = self.keys.seal(r["username"], pt)
                 self.st.db.execute("UPDATE factor_store SET key_version=?,nonce=?,ciphertext=?,updated_at=? WHERE username=?", (ver, nonce, ct, self.clock(), r["username"]))
                 n += 1
+            for r in self.st.db.execute("SELECT id,username,seed_ver,seed_nonce,seed_ct FROM invitations WHERE state='en_curso' AND seed_ct IS NOT NULL").fetchall():   # incorporaciones pendientes
+                pt = self.keys.open(r["username"], r["seed_ver"], r["seed_nonce"], r["seed_ct"])
+                ver, nonce, ct = self.keys.seal(r["username"], pt)
+                self.st.db.execute("UPDATE invitations SET seed_ver=?,seed_nonce=?,seed_ct=? WHERE id=?", (ver, nonce, ct, r["id"]))
+                n += 1
             self.st.audit(None, actor, "identity.key_rotated", {"factors": n, "version": self.keys.current})
         return n
 
@@ -135,6 +142,12 @@ class Identity:
         t = self.clock()
         self.st.db.execute("UPDATE invitations SET state='expirada', closed_at=? WHERE state='pendiente' AND expires_at<=?", (t, t))
         self.st.db.execute("UPDATE invitations SET state='expirada', closed_at=? WHERE state='en_curso' AND enroll_expires<=?", (t, t))
+        self._purge()
+
+    def _purge(self):
+        """Toda invitación cerrada (caducada, bloqueada, revocada o consumida) pierde sus secretos cifrados y su sesión de alta."""
+        self.st.db.execute("""UPDATE invitations SET enroll_hash=NULL, pw_salt=NULL, pw_hash=NULL, seed_ver=NULL, seed_nonce=NULL, seed_ct=NULL
+                              WHERE state IN ('expirada','bloqueada','revocada','consumida') AND (seed_ct IS NOT NULL OR pw_hash IS NOT NULL OR enroll_hash IS NOT NULL)""")
 
     def invite(self, admin, username, role, accounts, ttl_hours=DEFAULT_TTL_H, kind="alta"):
         if kind not in ("alta", "recuperacion"): raise IdentityError("tipo inválido")
@@ -152,6 +165,7 @@ class Identity:
             if kind == "recuperacion":
                 if not u: raise IdentityError("usuario inexistente")
                 if u["role"] == "admin": raise IdentityError("la recuperación del administrador es un procedimiento del operador")
+                if not self.st.db.execute("SELECT active FROM users WHERE username=?", (username,)).fetchone()["active"]: raise IdentityError("usuario suspendido: reactívalo antes de recuperar su acceso")
                 role, accounts = u["role"], json.loads(u["accounts"])
             if self.st.db.execute("SELECT 1 FROM invitations WHERE username=? AND state IN ('pendiente','en_curso')", (username,)).fetchone():
                 raise IdentityError("ya hay una invitación activa para ese usuario; revócala antes")
@@ -169,8 +183,9 @@ class Identity:
     def revoke_invitation(self, admin, inv_id):
         with self.lock, self.st.db:
             self._expire()
-            cur = self.st.db.execute("UPDATE invitations SET state='revocada', closed_at=?, enroll_hash=NULL, pw_salt=NULL, pw_hash=NULL, seed_ct=NULL, seed_nonce=NULL WHERE id=? AND state IN ('pendiente','en_curso')", (self.clock(), inv_id))
+            cur = self.st.db.execute("UPDATE invitations SET state='revocada', closed_at=? WHERE id=? AND state IN ('pendiente','en_curso')", (self.clock(), inv_id))
             if cur.rowcount != 1: raise IdentityError("invitación no revocable")
+            self._purge()
             self.st.audit(None, admin, "invitation.revoke", {"id": inv_id})
 
     # ---- alta pública (sin sesión) ------------------------------------------------------------------
@@ -197,21 +212,25 @@ class Identity:
         return r
 
     def set_password(self, enroll, password):
-        """Fija la contraseña elegida por el titular (solo se guarda su hash) y genera el factor TOTP cifrado. Devuelve (otpauth_uri, secreto_base32) para el QR."""
+        """Fija la contraseña elegida por el titular (solo se guarda su hash) y genera el factor TOTP cifrado. Devuelve (otpauth_uri, secreto_base32) para el QR.
+        El scrypt (costoso) se calcula FUERA del bloqueo de la BD y como máximo MAX_PASSWORD_SETS veces por sesión de alta."""
         if not isinstance(password, str) or len(password) < 12 or len(password) > 256: raise IdentityError("la contraseña debe tener al menos 12 caracteres")
-        with self.lock, self.st.db:
+        with self.lock:
             r = self._enrolling(enroll)
-            if not AUTH.password_allowed(r["username"], password): raise IdentityError("la contraseña no cumple la política (longitud, variedad y no contener el usuario)")
-            if r["kind"] == "recuperacion":
-                hist = self.st.db.execute("SELECT salt,digest FROM password_history WHERE username=?", (r["username"],)).fetchall()
-                if any(hmac.compare_digest(self.st._hash(password, h["salt"]), h["digest"]) for h in hist):
-                    raise IdentityError("no se puede reutilizar una contraseña reciente")
-            salt = os.urandom(16); digest = self.st._hash(password, salt)
-            secret = base64.b32encode(os.urandom(20)).decode()
-            ver, nonce, ct = self.keys.seal(r["username"], secret.encode())
-            self.st.db.execute("UPDATE invitations SET pw_salt=?,pw_hash=?,seed_ver=?,seed_nonce=?,seed_ct=? WHERE id=?", (salt, digest, ver, nonce, ct, r["id"]))
+            if r["pw_sets"] >= MAX_PASSWORD_SETS: raise IdentityError("demasiados intentos en esta sesión de alta; pide una invitación nueva")
+            user, kind = r["username"], r["kind"]
+            hist = self.st.db.execute("SELECT salt,digest FROM password_history WHERE username=?", (user,)).fetchall() if kind == "recuperacion" else []
+        if not AUTH.password_allowed(user, password): raise IdentityError("la contraseña no cumple la política (longitud, variedad y no contener el usuario)")
+        if any(hmac.compare_digest(self.st._hash(password, h["salt"]), h["digest"]) for h in hist): raise IdentityError("no se puede reutilizar una contraseña reciente")
+        salt = os.urandom(16); digest = self.st._hash(password, salt)
+        secret = base64.b32encode(os.urandom(20)).decode()
+        with self.lock, self.st.db:
+            self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
+            r = self._enrolling(enroll)   # se revalida el estado en la misma transacción (revocación/caducidad concurrentes)
+            ver, nonce, ct = self.keys.seal(user, secret.encode())
+            self.st.db.execute("UPDATE invitations SET pw_salt=?,pw_hash=?,seed_ver=?,seed_nonce=?,seed_ct=?,pw_sets=pw_sets+1 WHERE id=? AND state='en_curso'", (salt, digest, ver, nonce, ct, r["id"]))
         from urllib.parse import quote
-        uri = "otpauth://totp/%s:%s?secret=%s&issuer=%s&period=30&digits=6" % (quote("AHT PRO"), quote(r["username"]), secret, quote("AHT PRO"))
+        uri = "otpauth://totp/%s:%s?secret=%s&issuer=%s&period=30&digits=6" % (quote("AHT PRO"), quote(user), secret, quote("AHT PRO"))
         return uri, secret
 
     def current_enrollment(self, enroll):
@@ -224,42 +243,46 @@ class Identity:
         return "otpauth://totp/%s:%s?secret=%s&issuer=%s&period=30&digits=6" % (quote("AHT PRO"), quote(r["username"]), secret, quote("AHT PRO"))
 
     def confirm(self, enroll, code):
-        """Confirma el segundo factor; solo entonces se crea/actualiza la cuenta y queda activa. Atómico."""
-        t = self.clock(); bad = None
+        """Confirma el segundo factor y activa la cuenta en UNA SOLA transacción (BEGIN IMMEDIATE): el estado de la invitación, la semilla vigente,
+        la validación del código y la creación/activación se leen y escriben bajo el mismo bloqueo. Si matching_step devuelve None nunca se activa nada."""
+        t = self.clock(); bad = None; out = None
         with self.lock, self.st.db:
-            r = self._enrolling(enroll)
+            self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
+            r = self._enrolling(enroll)   # estado en_curso, no caducada, no revocada ni bloqueada (releído dentro de la transacción)
             if not r["seed_ct"] or not r["pw_hash"]: raise IdentityError("falta fijar la contraseña")
             secret_txt = self.keys.open(r["username"], r["seed_ver"], r["seed_nonce"], r["seed_ct"]).decode(); secret = base64.b32decode(secret_txt)
             step = AUTH.matching_step(secret, code if isinstance(code, str) else "", t)
             if step is None:
                 n = r["failures"] + 1
-                self.st.db.execute("UPDATE invitations SET failures=?, state=? , closed_at=? WHERE id=?", (n, "bloqueada" if n >= MAX_CONFIRM_FAILURES else "en_curso", t if n >= MAX_CONFIRM_FAILURES else None, r["id"]))
+                self.st.db.execute("UPDATE invitations SET failures=?, state=?, closed_at=? WHERE id=?", (n, "bloqueada" if n >= MAX_CONFIRM_FAILURES else "en_curso", t if n >= MAX_CONFIRM_FAILURES else None, r["id"]))
                 self.st.audit(None, r["username"], "invitation.confirm_fail", {"n": n})
+                self._purge()
                 bad = "código incorrecto" if n < MAX_CONFIRM_FAILURES else "demasiados intentos; invitación bloqueada"
-        if bad: raise IdentityError(bad)   # tras el commit: el contador de fallos persiste
-        with self.lock, self.st.db:
-            r = self._enrolling(enroll)
-            secret_txt = self.keys.open(r["username"], r["seed_ver"], r["seed_nonce"], r["seed_ct"]).decode(); secret = base64.b32decode(secret_txt)
-            step = AUTH.matching_step(secret, code, t)
-            ver, nonce, ct = self.keys.seal(r["username"], secret_txt.encode())   # re-sellado con la clave vigente
-            u = self.st.db.execute("SELECT 1 FROM users WHERE username=?", (r["username"],)).fetchone()
-            if r["kind"] == "alta":
-                if u: raise IdentityError("el usuario ya existe")
-                self.st.db.execute("INSERT INTO users VALUES(?,?,?,?,?,1)", (r["username"], r["pw_salt"], r["pw_hash"], r["role"], r["accounts"]))
             else:
-                if not u: raise IdentityError("usuario inexistente")
-                self.st.db.execute("UPDATE users SET pw_salt=?, pw_hash=?, active=1 WHERE username=?", (r["pw_salt"], r["pw_hash"], r["username"]))
-            self.st.db.execute("DELETE FROM sessions WHERE username=?", (r["username"],))
-            self.st.db.execute("DELETE FROM auth_attempts WHERE username=?", (r["username"],))
-            # contraseña inicial: sin espera de antigüedad mínima (la eligió el titular ahora); el historial evita reutilizarla
-            self.st.db.execute("INSERT INTO password_history(username,salt,digest,changed_at) VALUES(?,?,?,?)", (r["username"], r["pw_salt"], r["pw_hash"], t - AUTH.PASSWORD_MIN_AGE))
-            self.st.db.execute("DELETE FROM password_history WHERE username=? AND id NOT IN (SELECT id FROM password_history WHERE username=? ORDER BY id DESC LIMIT ?)", (r["username"], r["username"], AUTH.PASSWORD_HISTORY))
-            self.st.db.execute("INSERT OR REPLACE INTO factor_store VALUES(?,?,?,?,?)", (r["username"], ver, nonce, ct, t))
-            self.st.db.execute("DELETE FROM auth_factors WHERE username=?", (r["username"],))
-            self.st.db.execute("INSERT INTO auth_factors VALUES(?,?,?)", (r["username"], AUTH.factor_id(secret), step))   # el código de confirmación no se reutiliza para entrar
-            self.st.db.execute("UPDATE invitations SET state='consumida', closed_at=?, enroll_hash=NULL, pw_salt=NULL, pw_hash=NULL, seed_ct=NULL, seed_nonce=NULL, seed_ver=NULL WHERE id=?", (t, r["id"]))
-            self.st.audit(None, r["username"], "user.activate" if r["kind"] == "alta" else "user.recovered", {"role": r["role"], "mfa": True})
-        return r["username"], r["role"]
+                u = self.st.db.execute("SELECT active FROM users WHERE username=?", (r["username"],)).fetchone()
+                if r["kind"] == "alta" and u: bad = "el usuario ya existe"
+                elif r["kind"] == "recuperacion" and (not u or not u["active"]): bad = "usuario inexistente o suspendido"
+                if not bad:
+                    ver, nonce, ct = self.keys.seal(r["username"], secret_txt.encode())   # re-sellado con la clave vigente
+                    if r["kind"] == "alta":
+                        self.st.db.execute("INSERT INTO users VALUES(?,?,?,?,?,1)", (r["username"], r["pw_salt"], r["pw_hash"], r["role"], r["accounts"]))
+                    else:   # la recuperación NO cambia el estado activo/suspendido
+                        self.st.db.execute("UPDATE users SET pw_salt=?, pw_hash=? WHERE username=?", (r["pw_salt"], r["pw_hash"], r["username"]))
+                    self.st.db.execute("DELETE FROM sessions WHERE username=?", (r["username"],))
+                    self.st.db.execute("DELETE FROM auth_attempts WHERE username=?", (r["username"],))
+                    # contraseña inicial: sin espera de antigüedad mínima (la eligió el titular ahora); el historial evita reutilizarla
+                    self.st.db.execute("INSERT INTO password_history(username,salt,digest,changed_at) VALUES(?,?,?,?)", (r["username"], r["pw_salt"], r["pw_hash"], t - AUTH.PASSWORD_MIN_AGE))
+                    self.st.db.execute("DELETE FROM password_history WHERE username=? AND id NOT IN (SELECT id FROM password_history WHERE username=? ORDER BY id DESC LIMIT ?)", (r["username"], r["username"], AUTH.PASSWORD_HISTORY))
+                    self.st.db.execute("INSERT OR REPLACE INTO factor_store VALUES(?,?,?,?,?)", (r["username"], ver, nonce, ct, t))
+                    self.st.db.execute("DELETE FROM auth_factors WHERE username=?", (r["username"],))
+                    self.st.db.execute("INSERT INTO auth_factors VALUES(?,?,?)", (r["username"], AUTH.factor_id(secret), step))   # el código de confirmación no se reutiliza para entrar
+                    cur = self.st.db.execute("UPDATE invitations SET state='consumida', closed_at=? WHERE id=? AND state='en_curso'", (t, r["id"]))
+                    if cur.rowcount != 1: raise IdentityError("sesión de alta no válida")   # rollback de todo lo anterior
+                    self._purge()
+                    self.st.audit(None, r["username"], "user.activate" if r["kind"] == "alta" else "user.recovered", {"role": r["role"], "mfa": True})
+                    out = (r["username"], r["role"])
+        if bad: raise IdentityError(bad)   # tras el commit: el contador de fallos persiste
+        return out
 
     # ---- gestión de usuarios (administración) --------------------------------------------------------
     def users(self):
@@ -281,7 +304,10 @@ class Identity:
                 n = self.st.db.execute("SELECT COUNT(*) c FROM users WHERE role='admin' AND active=1 AND username<>?", (username,)).fetchone()["c"]
                 if n < 1: raise IdentityError("no se puede suspender al último administrador activo")
             self.st.db.execute("UPDATE users SET active=? WHERE username=?", (1 if active else 0, username))
-            if not active: self.st.db.execute("DELETE FROM sessions WHERE username=?", (username,))
+            if not active:
+                self.st.db.execute("DELETE FROM sessions WHERE username=?", (username,))
+                self.st.db.execute("UPDATE invitations SET state='revocada', closed_at=? WHERE username=? AND state IN ('pendiente','en_curso')", (self.clock(), username))
+                self._purge()
             self.st.audit(None, admin, "user.reactivate" if active else "user.suspend", {"username": username})
 
     def revoke_user_sessions(self, admin, username):

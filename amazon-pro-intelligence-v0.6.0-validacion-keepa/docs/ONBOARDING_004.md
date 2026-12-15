@@ -84,3 +84,11 @@ Administración › Usuarios: (1) **Confirmar** con contraseña + código TOTP n
 
 ## 12. Guía del usuario
 1. Abre el enlace que te enviaron (es personal, de un solo uso y caduca). 2. Elige una contraseña de al menos 12 caracteres, que no contenga tu usuario. 3. Escanea el QR con una app de autenticación (o usa la clave manual). 4. Escribe el código de 6 cifras: tu cuenta queda activa. 5. Entra con usuario + contraseña + código. «Administración › Usuarios › Mi contraseña» permite cambiarla (cierra tus sesiones). Si pierdes el móvil o la contraseña, pide al administrador un enlace de recuperación. Instalación como app: botón «Instalar» del encabezado (HTTPS, modo standalone, sin caché offline de información autenticada).
+
+## 13. Cierre 005 (auditoría previa al despliegue)
+- `Identity.confirm()` se ejecuta ahora en **una sola transacción** `BEGIN IMMEDIATE`: estado de la invitación, semilla vigente, validación del código y activación se leen y escriben bajo el mismo bloqueo; `matching_step=None` nunca activa; la recuperación no reactiva a un suspendido; revocación, caducidad y `set_password` concurrentes quedan serializados (pruebas `onboarding_005_test` §1–2).
+- Secretos cifrados de invitaciones caducadas, bloqueadas, revocadas o consumidas se borran (`_purge`, también al arrancar). La rotación de clave re-cifra además las semillas de incorporaciones pendientes.
+- scrypt: calculado fuera del bloqueo de la BD y limitado a 5 contraseñas por sesión de alta; límites por IP/cuenta en los endpoints públicos.
+- Suspender a un usuario revoca sus invitaciones en curso; recuperar a un suspendido exige reactivarlo antes.
+- Dockerfile: instalación con `--require-hashes` desde `requirements-ci-hashes.txt` (cryptography, cffi, pycparser, segno). No se pudo construir la imagen en este entorno (sin demonio Docker): se verificó la misma instalación con hashes en un venv limpio Python 3.12 y las pruebas pasan con ese entorno. **Pendiente: build real de la imagen en el proveedor.**
+- Procedimiento exacto de despliegue/rollback: `docs/DESPLIEGUE_STAGING_ONBOARDING_005.md`.
