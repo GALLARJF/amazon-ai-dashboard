@@ -42,12 +42,18 @@ def sid_actual(ejecutar=None):
     if not m: raise SystemExit("Windows: no se pudo determinar el SID del usuario: no se guarda nada")
     return m.group(0)
 
-def acl_infractores(sddl, sid_usuario):
-    """Principales con acceso PERMITIDO que no son el usuario actual, SYSTEM o Administradores (SDDL de icacls /save). Una DACL ausente (NULL) = acceso total para todos."""
+# SID que Python 3.12 (os.mkdir/mkdtemp con modo 0o700) y Windows añaden de forma EXPLÍCITA a una carpeta nueva y que los ficheros hijos heredan: Administradores y «Derechos de propietario».
+# proteger_acl los retira por SID en la misma orden de icacls; el modo estricto de exigir_acl comprueba después que no queda NADIE más que el usuario actual y SYSTEM.
+SID_OWNER_RIGHTS, SID_CREATOR_OWNER = "S-1-3-4", "S-1-3-0"
+_RETIRAR_SID = (SID_ADMINS, SID_OWNER_RIGHTS, SID_CREATOR_OWNER, "S-1-5-32-545", "S-1-5-11", "S-1-1-0", "S-1-5-4", "S-1-5-2", "S-1-5-32-546")
+
+def acl_infractores(sddl, sid_usuario, estricto=False):
+    """Principales con acceso PERMITIDO que no son el usuario actual, SYSTEM o Administradores (SDDL de icacls /save). Una DACL ausente (NULL) = acceso total para todos.
+    estricto=True (rutas creadas por la herramienta): SOLO el usuario actual y SYSTEM; Administradores, Derechos de propietario y Creador-propietario también son infractores."""
     i = sddl.find("D:")
     if i < 0: return ["DACL nula"]
     dacl = sddl[i + 2:]; j = dacl.find("S:"); dacl = dacl if j < 0 else dacl[:j]
-    permitidos = {sid_usuario, SID_SYSTEM, SID_ADMINS, "S-1-3-0", "S-1-3-4"}; malos = []
+    permitidos = {sid_usuario, SID_SYSTEM} if estricto else {sid_usuario, SID_SYSTEM, SID_ADMINS, "S-1-3-0", "S-1-3-4"}; malos = []
     for ace in re.findall(r"\(([^)]*)\)", dacl):
         campos = ace.split(";")
         if len(campos) < 6 or campos[0] not in ("A", "OA", "XA"): continue   # solo ACE de permiso; las de denegación no amplían acceso
@@ -107,12 +113,13 @@ def proteger_acl(ruta, ejecutar=None, es_directorio=None):
     ejecutar = ejecutar or _ejecutar; sid = sid_actual(ejecutar)
     if es_directorio is None: es_directorio = os.path.isdir(ruta)
     herencia = "(OI)(CI)F" if es_directorio else "F"
-    try: ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r", "*%s:%s" % (sid, herencia), "/grant:r", "*%s:%s" % (SID_SYSTEM, herencia)])
+    quitar = [x for x in _RETIRAR_SID if x != sid]   # ACE explícitas que Python/Windows añaden al crear la carpeta con 0o700 (BA, OW...): /inheritance:r solo retira las HEREDADAS
+    try: ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r", "*%s:%s" % (sid, herencia), "/grant:r", "*%s:%s" % (SID_SYSTEM, herencia), "/remove:g"] + ["*" + x for x in quitar])
     except (OSError, subprocess.SubprocessError) as e: raise SystemExit("Windows: icacls no pudo restringir la ruta (%s): no se guarda nada" % type(e).__name__)
 
-def exigir_acl(ruta, ejecutar=None):
+def exigir_acl(ruta, ejecutar=None, estricto=False):
     sddl = acl_ruta(ruta, ejecutar); sid = sid_actual(ejecutar)
-    malos = acl_infractores(sddl, sid)
+    malos = acl_infractores(sddl, sid, estricto)
     if malos: raise SystemExit("Windows: la ruta es accesible a otros principales (%s): no se guarda nada" % ", ".join(sorted(set(malos))))
     sin = acl_sin_acceso(sddl, sid, os.path.isdir(ruta))
     if sin: raise SystemExit("Windows: la ACL no deja acceso efectivo al usuario autorizado (%s): no se guarda nada" % "; ".join(sin))
@@ -131,7 +138,7 @@ def _preparar_carpeta(carpeta, ejecutar=None):
             if st.st_mode & 0o077: raise SystemExit("la carpeta de destino es accesible a otros usuarios (%o): usa una carpeta nueva o ejecuta chmod 700" % stat.S_IMODE(st.st_mode))
     if _es_windows():
         if nueva:
-            try: proteger_acl(carpeta, ejecutar); exigir_acl(carpeta, ejecutar)
+            try: proteger_acl(carpeta, ejecutar); exigir_acl(carpeta, ejecutar, estricto=True)
             except BaseException:
                 try: os.rmdir(carpeta)
                 except OSError: pass

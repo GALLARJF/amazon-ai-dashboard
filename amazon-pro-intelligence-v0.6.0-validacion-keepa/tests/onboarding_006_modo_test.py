@@ -4,7 +4,7 @@ import base64, http.client, json, os, subprocess, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if len(sys.argv) < 3:
     ok = True
-    for modo in ("PRODUCCIONLIKE", "STAGING"):
+    for modo in ("PRODUCCIONLIKE", "STAGING", "VIEWERPROD"):
         r = subprocess.run([sys.executable, os.path.abspath(__file__), "--modo", modo], capture_output=True, text=True, timeout=250); print(r.stdout, end=""); sys.stderr.write(r.stderr[-600:]); ok &= r.returncode == 0
     sys.path.insert(0, ROOT); from tools import contrastar_entorno as CE
     R = []
@@ -27,6 +27,7 @@ for k in [k for k in os.environ if k.startswith(("AMAZON_PRO", "KEEPA", "OPENAI"
 KEY = "v1:" + base64.b64encode(bytes(range(32))).decode(); FACT = CF.Factors("admin")
 os.environ.update(AMAZON_PRO_PUBLIC_HOST="demo.example.com", AMAZON_PRO_ONBOARDING="1", AMAZON_PRO_SEED_KEY=KEY, **FACT.env())
 if modo == "STAGING": os.environ["AMAZON_PRO_STAGING"] = "1"
+if modo == "VIEWERPROD": os.environ["AMAZON_PRO_VIEWER_PRODUCCION"] = "1"   # SOLO en este subproceso de ensayo; no se activa en ningún servicio
 import server
 R = []; M = modo + " "
 def check(n, c, extra=""): R.append(bool(c)); print(("OK   " if c else "FAIL ") + M + n + (" " + str(extra) if extra and not c else ""))
@@ -53,8 +54,17 @@ try:
     libre(); check("alta completa con TOTP en este modo", rq("POST", "/api/alta/confirmar", {"enroll": en, "code": cod(sec)})[0] == 200)
     sv, ckv, csv = sesion("mod_t", "Titular-Sintetica-7mK!", cod(sec)); check("el titular entra", sv == 200)
     lect = rq("GET", "/api/eu/overview", ck=ckv)[0]
-    check("lectura ejecutiva del viewer: %s" % ("200 (staging)" if modo == "STAGING" else "403 (producción-like, VIEWER_PRODUCCION apagada: comportamiento de diseño)"), lect == (200 if modo == "STAGING" else 403), lect)
+    check("lectura ejecutiva del viewer: %s" % ("403 (producción-like, VIEWER_PRODUCCION apagada: comportamiento de diseño)" if modo == "PRODUCCIONLIKE" else "200 (lista cerrada)"), lect == (403 if modo == "PRODUCCIONLIKE" else 200), lect)
     check("el viewer nunca administra", rq("GET", "/api/admin/usuarios", ck=ckv)[0] == 403)
+    # --- pruebas NEGATIVAS del visor de demostración (todos los modos) ---
+    libre(); sn = rq("POST", "/api/login", {"username": "mod_t", "password": "Titular-Sintetica-7mK!"})[0]
+    check("NEG visor sin segundo factor no entra (MFA obligatorio)", sn in (401, 403), sn)
+    check("NEG visor: sin sesión → 401", rq("GET", "/api/status")[0] == 401)
+    for ruta in ("/api/v07/respaldo", "/api/keepa/status", "/api/v06/ai/calls", "/api/admin/usuarios", "/api/admin/identidad"):
+        check("NEG visor no lee %s" % ruta, rq("GET", ruta, ck=ckv)[0] in (403, 404), rq("GET", ruta, ck=ckv)[0])
+    for ruta in ("/api/records", "/api/v07/respaldo/subir", "/api/admin/invitar", "/api/accounts"):
+        check("NEG visor no escribe en %s (POST)" % ruta, rq("POST", ruta, {}, ckv, csv)[0] in (403, 404), rq("POST", ruta, {}, ckv, csv)[0])
+    check("NEG visor sin CSRF tampoco", rq("POST", "/api/records", {}, ckv)[0] in (401, 403))
     st_ = rq("GET", "/api/status", ck=ck)[2]; con = st_.get("connectors", [])
     check("conectores: ninguno CONECTADO ni habilitado con AMAZON_PRO_CONNECTORS sin definir", all(not str(c.get("status", "")).startswith(("CONECTADO", "HABILITADO")) for c in con), [c.get("status") for c in con])
     d = rq("GET", "/api/v07/respaldo", ck=ck, raw=True); check("descarga de respaldo por API (admin): 200 y cabecera SHA-256", d[0] == 200 and "x-backup-sha256" in d[1])

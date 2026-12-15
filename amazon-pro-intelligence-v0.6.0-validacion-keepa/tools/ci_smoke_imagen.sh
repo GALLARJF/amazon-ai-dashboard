@@ -28,7 +28,7 @@ import base64, os
 print("v1:" + base64.b64encode(os.urandom(32)).decode())
 PY
 )
-ADMINPW="Sint-$(python3 -c 'import secrets;print(secrets.token_urlsafe(18))')"
+ADMINPW="Sint-7!Aa-$(python3 -c 'import secrets;print(secrets.token_urlsafe(18))')"
 MFA=$(python3 -c 'import base64,json,os;print(json.dumps({"admin":base64.b32encode(os.urandom(20)).decode()}))')
 mask "$SEED"; mask "$ADMINPW"; mask "$MFA"
 

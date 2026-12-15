@@ -47,7 +47,7 @@ class _DirPrivado:
         self.path = tempfile.mkdtemp(prefix="aht_", dir=self.parent)
         try:
             if RR._es_windows():
-                RR.proteger_acl(self.path, self.ejecutar); RR.exigir_acl(self.path, self.ejecutar)
+                RR.proteger_acl(self.path, self.ejecutar); RR.exigir_acl(self.path, self.ejecutar, estricto=True)
             else:
                 os.chmod(self.path, 0o700); st = os.stat(self.path)
                 if st.st_mode & 0o077 or st.st_uid != os.getuid(): raise ValueError("la carpeta de trabajo no es privada")
@@ -68,14 +68,21 @@ class _DirPrivado:
 
 def _abrir_nuevo(path):
     """Crea el fichero de forma exclusiva y, en POSIX, con 0600 desde el primer byte (sin depender del umask)."""
-    if os.name == "nt": return open(path, "xb")
+    if os.name == "nt":
+        open(path, "xb").close()   # fichero VACÍO: se verifica su ACL (solo usuario actual + SYSTEM) ANTES de escribir ningún dato
+        try: RR.exigir_acl(str(path), EJECUTAR_ACL, estricto=True)
+        except BaseException:
+            try: os.remove(path)
+            except OSError: pass
+            raise
+        return open(path, "wb")
     return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
 
 
 def _exigir_privado(target):
     """Tras publicar: el resultado debe ser privado; si no, se elimina y se rechaza (nada queda accesible a terceros)."""
     try:
-        if RR._es_windows(): RR.exigir_acl(str(target), EJECUTAR_ACL)
+        if RR._es_windows(): RR.exigir_acl(str(target), EJECUTAR_ACL, estricto=True)
         elif os.stat(target).st_mode & 0o077: raise ValueError("el fichero publicado no es privado")
     except BaseException:
         try: os.remove(target)
