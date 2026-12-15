@@ -4,7 +4,7 @@
 set -euo pipefail
 IMG=amazon-pro:ci-006
 mask() { [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$1" || true; }
-cleanup() { docker rm -f aht-smoke aht-smoke-nokey >/dev/null 2>&1 || true; docker rmi -f "$IMG" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f aht-smoke aht-smoke-nokey >/dev/null 2>&1 || true; docker volume rm -f aht-smoke-vol >/dev/null 2>&1 || true; docker rmi -f "$IMG" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 echo "== 1. docker build (hash-pinned, solo ruedas) =="
@@ -33,9 +33,16 @@ MFA=$(python3 -c 'import base64,json,os;print(json.dumps({"admin":base64.b32enco
 mask "$SEED"; mask "$ADMINPW"; mask "$MFA"
 
 echo "== 4. arranca con ONBOARDING sintético y responde a /healthz =="
-docker run -d --name aht-smoke -p 10000:10000 -e PORT=10000 -e AMAZON_PRO_PUBLIC_HOST=smoke.example.com -e AMAZON_PRO_STAGING=1 \
+# disco compartido simulado (volumen con una BD «anterior» sintética): la demo usa su propio subdirectorio creado por el servidor como uid 10001
+docker volume create aht-smoke-vol >/dev/null
+docker run --rm -v aht-smoke-vol:/data --entrypoint python "$IMG" -c "
+import sys; sys.path.insert(0,'/app')
+from backend.store import Store
+s=Store('/data/amazon_pro.db', require_mfa=False); s.create_account('cuenta-anterior','anterior','x'); s.db.commit(); s.db.close()"
+OLDSHA=$(docker run --rm -v aht-smoke-vol:/data --entrypoint sha256sum "$IMG" /data/amazon_pro.db)
+docker run -d --name aht-smoke -v aht-smoke-vol:/data -p 10000:10000 -e PORT=10000 -e AMAZON_PRO_PUBLIC_HOST=smoke.example.com -e AMAZON_PRO_STAGING=1 \
   -e AMAZON_PRO_ONBOARDING=1 -e AMAZON_PRO_SEED_KEY="$SEED" -e AMAZON_PRO_MFA_CONFIG="$MFA" -e AMAZON_PRO_ADMIN_PASSWORD="$ADMINPW" \
-  -e AMAZON_PRO_DB=/data/smoke.db "$IMG" >/dev/null
+  -e AMAZON_PRO_DB=/data/demo/amazon_pro.db -e AMAZON_PRO_BACKUP_DIR=/data/demo/backups "$IMG" >/dev/null
 ok=0; code=000
 for i in $(seq 1 40); do
   code=$(curl -s -o /tmp/h.txt -w '%{http_code}' -H "Host: smoke.example.com" http://127.0.0.1:10000/healthz || true)
@@ -50,7 +57,13 @@ c=$(curl -s -o /tmp/u.txt -w '%{http_code}' -H 'Host: smoke.example.com' -H 'X-F
 ! grep -qF "$SEED" /tmp/u.txt
 echo "-- la clave sintética y la contraseña no aparecen en los logs del contenedor"
 ! docker logs aht-smoke 2>&1 | grep -qF -e "$SEED" -e "$ADMINPW"
+test "$(docker exec aht-smoke stat -c '%u:%a' /data/demo)" = "10001:700"
+docker exec aht-smoke test -f /data/demo/amazon_pro.db
 docker rm -f aht-smoke >/dev/null
+NEWSHA=$(docker run --rm -v aht-smoke-vol:/data --entrypoint sha256sum "$IMG" /data/amazon_pro.db)
+test "$OLDSHA" = "$NEWSHA" || { echo "::error::la BD anterior del volumen cambió"; exit 1; }
+test "$(docker run --rm -v aht-smoke-vol:/data --entrypoint sh "$IMG" -c 'ls /data | tr "\n" " "')" = "amazon_pro.db demo " || { echo "::error::ficheros inesperados junto a la BD anterior"; exit 1; }
+echo "BD anterior del volumen intacta; la demo vive en /data/demo (uid 10001, modo 700)"
 
 echo "== 5. fail-closed: ONBOARDING sin clave maestra NO arranca =="
 set +e
