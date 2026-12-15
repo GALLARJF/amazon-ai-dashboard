@@ -1,6 +1,8 @@
 """AHT-PRO-ONBOARDING-007 · ACL ESTRICTA: las carpetas/ficheros que crean copia_externa y respaldo_remoto solo admiten al usuario actual y SYSTEM.
 Causa: Python 3.12 crea las carpetas con modo 0o700 en Windows con ACE EXPLÍCITAS para Administradores y «Derechos de propietario»; icacls /inheritance:r solo retira las heredadas,
 los ficheros hijos las heredaban y exigir_acl las TOLERABA (Administradores/CO/OW permitidos). Parte 1: lógica con SDDL sintéticos (todas las plataformas). Parte 2: Windows real."""
+import os, re, sys
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import os, re, sys, tempfile, subprocess, shutil
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 from tools import respaldo_remoto as RR, copia_externa as CE
