@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<title>AHT PRO · Alta de usuario</title>
+<link rel="icon" href="/icons/favicon-32.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#082630">
+<link rel="stylesheet" href="/styles.css">
+<style>body{background:#082630;color:#e8f4f7;font-family:system-ui,sans-serif;margin:0;display:flex;justify-content:center;padding:24px}
+main{max-width:460px;width:100%}h1{font-size:1.3rem}label{display:block;margin:12px 0 4px}input{width:100%;padding:10px;border-radius:8px;border:1px solid #2b5a68;background:#0d3341;color:#fff;box-sizing:border-box;font-size:1rem}
+button{margin-top:14px;padding:11px 16px;border-radius:8px;border:0;background:#1fb5c9;color:#042028;font-weight:600;font-size:1rem}.err{color:#ffb4a8;min-height:1.4em}.ok{color:#9be8b0}#qr svg{width:220px;height:220px;background:#fff;padding:6px;border-radius:8px}small{opacity:.8}</style></head>
+<body><main>
+<h1>AHT PRO · Alta de usuario</h1>
+<p><small>Entorno de auditoría con datos sintéticos. Este enlace es personal, de un solo uso y caduca.</small></p>
+<p id="msg" class="err" role="alert"></p>
+<section id="s0"><p>Comprobando la invitación…</p></section>
+<section id="s1" hidden>
+  <p>Hola <b id="who"></b>. Elige tu contraseña personal (mínimo 12 caracteres). Nadie, ni el administrador, podrá verla.</p>
+  <label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="new-password" minlength="12">
+  <label for="pw2">Repite la contraseña</label><input id="pw2" type="password" autocomplete="new-password" minlength="12">
+  <button id="b1" type="button">Continuar</button>
+</section>
+<section id="s2" hidden>
+  <p>Escanea este código con una app de autenticación (Google Authenticator, Microsoft Authenticator, Authy…). Después escribe el código de 6 cifras.</p>
+  <div id="qr" aria-label="Código QR"></div>
+  <details><summary>No puedo escanear</summary><p>Clave manual: <code id="man"></code></p></details>
+  <label for="code">Código de 6 cifras</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
+  <button id="b2" type="button">Activar mi cuenta</button>
+</section>
+<section id="s3" hidden><p class="ok"><b>Cuenta activada.</b> Ya puedes entrar con tu usuario, tu contraseña y el código de la app.</p><p><a href="/" style="color:#7fe3f2">Ir a AHT PRO</a></p></section>
+</main><script src="/js/alta.js"></script></body></html>

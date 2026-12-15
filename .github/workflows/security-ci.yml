@@ -54,6 +54,11 @@ jobs:
           tools/ci_sin_red.sh python tests/envfile_test.py
           tools/ci_sin_red.sh python tests/arranque_failclosed_test.py
           tools/ci_sin_red.sh python tests/plantilla_frankfurt_test.py
+          tools/ci_sin_red.sh python tests/icono_aht_pro_test.py
+          tools/ci_sin_red.sh python tests/alta_individual_test.py
+          tools/ci_sin_red.sh python tests/onboarding_004_test.py
+          tools/ci_sin_red.sh python tests/onboarding_005_test.py
+          tools/ci_sin_red.sh python tests/onboarding_006_modo_test.py
       - name: "FASE 3c · Alertas y registro"
         run: |
           tools/ci_sin_red.sh python tests/alert_access_test.py
@@ -73,6 +78,14 @@ jobs:
         run: |
           git status --porcelain
           test -z "$(git status --porcelain)" || { echo "ERROR: las pruebas generaron cambios en el árbol (capturas, resultados u otros). No deben confirmarse."; exit 1; }
+  imagen-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3 (Node 24)
+        with: { persist-credentials: false }
+      - name: "Build real de la imagen + smoke sintético (sin secretos reales, sin publicar la imagen)"
+        run: tools/ci_smoke_imagen.sh
   seguridad-windows:
     # Windows en GitHub Actions (CI): ejecuta la batería PowerShell con datos sintéticos. NO sustituye a la verificación en el ordenador real del operador (ACL, usuario, BitLocker, antivirus propios).
     runs-on: windows-latest

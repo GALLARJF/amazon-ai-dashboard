@@ -8,6 +8,8 @@ from . import security_monitor as MON
 KINDS = {"brand", "product", "dossier", "dataset", "evidence", "task", "ai_run", "query", "approval", "news", "cost_doc", "plan", "bench7_run"}
 ROLES = {"viewer": 0, "analyst": 1, "approver": 2, "admin": 3}   # viewer: SOLO LECTURA (lee como admin; nunca escribe)
 SESSION_TTL = 8 * 3600
+SCRYPT_PARALELO = 4
+_SCRYPT = threading.BoundedSemaphore(SCRYPT_PARALELO)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL, legal_entity TEXT NOT NULL, seller_central_ref TEXT, marketplaces TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY, pw_salt BLOB NOT NULL, pw_hash BLOB NOT NULL, role TEXT NOT NULL, accounts TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1);
@@ -44,6 +46,7 @@ class Store:
         self.factors = dict(factors or {})
         self.require_mfa = require_mfa
         self.clock = clock
+        self.ident = None   # ONBOARDING-004: Identity (factores cifrados en BD); None = solo factores de entorno
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
@@ -57,7 +60,8 @@ class Store:
     # ---- usuarios / sesiones -------------------------------------------------------------------
     @staticmethod
     def _hash(pw, salt):
-        return hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+        with _SCRYPT:   # cada scrypt n=2^14,r=8 usa ~16 MiB: como máximo SCRYPT_PARALELO a la vez (4 → ~64 MiB) para no agotar los 512 MB del servicio
+            return hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
 
     def create_user(self, username, password, role, accounts):
         if role not in ROLES or len(password) < 10 or not username.isidentifier():
@@ -118,7 +122,13 @@ class Store:
         """A restored database can predate an already accepted TOTP."""
         cutoff = int(self.clock()) // AUTH.TOTP_PERIOD + 1
         with self.lock, self.db:
-            for username, secret in self.factors.items():
+            secrets_ = dict(self.factors)
+            if self.ident:
+                for (u,) in self.db.execute("SELECT username FROM factor_store").fetchall():
+                    try: secrets_.setdefault(u, self.ident.secret_for(u))
+                    except Exception: pass
+            for username, secret in secrets_.items():
+                if not secret: continue
                 self.db.execute("""INSERT INTO auth_factors VALUES(?,?,?)
                                 ON CONFLICT(username,factor_id) DO UPDATE SET last_step=max(last_step,excluded.last_step)""",
                                 (username, AUTH.factor_id(secret), cutoff))
@@ -137,9 +147,20 @@ class Store:
                         (username, failures, timestamp + AUTH.LOCK_SECONDS if locked else 0))
         self.audit(None, username, "login.locked" if locked else "login.fail", {"reason": reason})
 
+    def _secret(self, username):
+        """Factor del entorno (compatibilidad) o, si no hay, el factor cifrado en BD. Manipulación/clave perdida → None (fail-closed)."""
+        s = self.factors.get(username)
+        if s or not self.ident: return s
+        return self.ident.secret_for(username) if self.ident.factor_ok(username) else None
+
+    def _has_mfa(self, username):
+        return username in self.factors or bool(self.ident and self.ident.has_factor(username))
+
     def _check_factor(self, username, otp, timestamp):
-        secret = self.factors.get(username)
+        secret = self._secret(username)
         if not secret:
+            if self.ident and self.ident.has_factor(username): return False   # factor presente pero ilegible: se deniega
+
             return not self.require_mfa
         step = AUTH.matching_step(secret, otp, timestamp)
         if step is None:
@@ -175,7 +196,7 @@ class Store:
             self.db.execute("DELETE FROM auth_attempts WHERE username=?", (username,))
             self.db.execute("DELETE FROM sessions WHERE expires<=?", (timestamp,))
             self.db.execute("INSERT INTO sessions VALUES(?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), username, csrf, timestamp + SESSION_TTL))
-            self.audit(None, username, "login.ok", {"mfa": username in self.factors})
+            self.audit(None, username, "login.ok", {"mfa": self._has_mfa(username)})
         return {"token": token, "csrf": csrf}
 
     def session(self, token):
@@ -188,7 +209,7 @@ class Store:
                 return None
             if self.require_mfa:
                 latest = self.db.execute("SELECT changed_at FROM password_history WHERE username=? ORDER BY id DESC LIMIT 1", (s["username"],)).fetchone()
-                if s["username"] not in self.factors or not latest or self.clock() - latest["changed_at"] >= AUTH.PASSWORD_MAX_AGE:
+                if not self._has_mfa(s["username"]) or not latest or self.clock() - latest["changed_at"] >= AUTH.PASSWORD_MAX_AGE:
                     return None
             return {"username": s["username"], "role": s["role"], "accounts": json.loads(s["accounts"]), "csrf": s["csrf"]}
 

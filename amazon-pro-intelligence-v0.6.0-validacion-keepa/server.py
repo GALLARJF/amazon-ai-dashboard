@@ -22,6 +22,7 @@ from backend.login_limit import LoginLimit
 from backend import security_monitor as MON
 from backend.store import Store, Forbidden
 from backend import conectores100 as C
+from backend import identidad as ID
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HOST = os.environ.get("AMAZON_PRO_BIND", "127.0.0.1")   # V1.0 cloud: 0.0.0.0 detrás del proxy HTTPS del proveedor
@@ -261,9 +262,25 @@ def parse_competitors_csv(text):
 
 # ---- HTTP ----------------------------------------------------------------------------------------
 STATIC_OK = re.compile(r"^/(js/[a-z0-9_\-]+\.js)$")
+PAGINAS = {"/alta": "alta.html"}   # ONBOARDING-004: página pública de alta (sin datos; el token viaja en el fragmento #, nunca en la ruta)
+# Perfil ejecutivo (VIEWER): lista CERRADA de lecturas; cualquier otra ruta se deniega por el servidor (no se usa el rol administrador efectivo)
+VIEWER_GET = frozenset({"/api/me", "/api/accounts", "/api/ai/status", "/api/amazon/ops", "/api/catalog", "/api/discovery/last", "/api/news", "/api/status",
+                        "/api/eu/overview", "/api/eu/economics", "/api/eu/benchmark", "/api/eu/k3", "/api/eu/k3/consultas"})
+VIEWER_PROD = os.environ.get("AMAZON_PRO_VIEWER_PRODUCCION") == "1"   # lectura ejecutiva en producción: apagada por defecto
+VIEWER_GET_PREFIX = ("/api/eu/k3/", "/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")   # paneles de lectura del producto; los handlers siguen exigiendo rol (p. ej. admin) en lo sensible
+VIEWER_GET_DENY = ("/api/v07/respaldo", "/api/v06/ai/calls", "/api/keepa/")   # respaldo (hashes/sesiones), llamadas IA y Keepa: nunca para el visor
+ALTA_POST = frozenset({"/api/alta/canjear", "/api/alta/contrasena", "/api/alta/confirmar"})
+ADMIN_POST = frozenset({"/api/admin/reauth", "/api/admin/invitar", "/api/admin/invitacion/revocar", "/api/admin/usuario/suspender", "/api/admin/usuario/reactivar",
+                        "/api/admin/usuario/sesiones", "/api/admin/usuario/recuperar"})
+ADMIN_GET = frozenset({"/api/admin/usuarios", "/api/admin/invitaciones", "/api/admin/auditoria"})
 if STAGING: READ_ONLY_ALLOW = []   # staging: ninguna salida a Internet
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8"}
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+         ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json"}
+# Iconos/manifest AHT PRO: lista CERRADA de rutas (ninguna ruta derivada de la petición), públicos (sin datos), sin service worker ni caché de datos autenticados
+ICONOS = {"/favicon.ico": "assets/icons/favicon.ico", "/icons/favicon-32.png": "assets/icons/favicon-32.png", "/icons/apple-touch-icon.png": "assets/icons/apple-touch-icon.png",
+          "/icons/icon-192.png": "assets/icons/icon-192.png", "/icons/icon-512.png": "assets/icons/icon-512.png", "/icons/icon-maskable-512.png": "assets/icons/icon-maskable-512.png",
+          "/manifest.webmanifest": "assets/icons/manifest.webmanifest"}
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 SEC = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
        "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "no-store"}
@@ -318,15 +335,126 @@ class H(BaseHTTPRequestHandler):
                 if not hmac.compare_digest(self.headers.get("X-CSRF-Token") or "", s["csrf"]):
                     self._json({"error": "CSRF inválido"}, 403); return None
                 return s
-            if CLOUD:
-                path = urllib.parse.urlsplit(self.path).path
-                if not STAGING or path in ("/api/audit", "/api/ai/usage", "/api/ai/calls") or path.startswith(("/api/v07/respaldo", "/api/keepa/")):
-                    return self._viewer_denied()
-            s = {**s, "role": "admin", "viewer": True}
-            return s
+            path = urllib.parse.urlsplit(self.path).path
+            if CLOUD and not (STAGING or VIEWER_PROD):   # producción: denegado salvo habilitación explícita
+                return self._viewer_denied()
+            if path.startswith(VIEWER_GET_DENY) or not (path in VIEWER_GET or path.startswith(VIEWER_GET_PREFIX)):   # lista cerrada de rutas de lectura
+                return self._viewer_denied()
+            accs = s["accounts"] or [r["id"] for r in APP["store"].db.execute("SELECT id FROM accounts").fetchall()]
+            return {**s, "viewer": True, "accounts": accs}   # el rol sigue siendo viewer: ya NO se eleva a administrador
         if write and not hmac.compare_digest(self.headers.get("X-CSRF-Token") or "", s["csrf"]):
             self._json({"error": "CSRF inválido"}, 403); return None
         return s
+
+    # -------- ONBOARDING-004: identidad --------
+    def _ident(self):
+        ident = APP.get("ident")
+        if not ident:
+            self._json({"error": "no encontrado"}, 404)
+        return ident
+
+    def _admin_session(self, write):
+        """Sesión REAL de administrador (nunca el viewer elevado); en escritura exige CSRF."""
+        s = APP["store"].session(self._token())
+        if not s:
+            self._json({"error": "sesión requerida"}, 401); return None
+        if s["role"] != "admin":
+            try: APP["store"].audit(None, s["username"], "admin.denied", {"path": urllib.parse.urlsplit(self.path).path})
+            except Exception: pass
+            self._json({"error": "solo administrador"}, 403); return None
+        if write and not hmac.compare_digest(self.headers.get("X-CSRF-Token") or "", s["csrf"]):
+            self._json({"error": "CSRF inválido"}, 403); return None
+        return s
+
+    def _admin_get(self, path):
+        ident = self._ident()
+        if not ident: return
+        s = self._admin_session(False)
+        if not s: return
+        with ident.lock:
+            if path == "/api/admin/usuarios": return self._json({"users": ident.users(), "roles": list(ID.INVITATION_ROLES)})
+            if path == "/api/admin/invitaciones": return self._json({"invitations": ident.list_invitations()})
+            return self._json({"audit": ident.audit_view()})
+
+    def _ident_post(self, path):
+        ident = self._ident()
+        if not ident: return
+        try:
+            if path in ALTA_POST: return self._alta_post(ident, path)
+            if path == "/api/me/password": return self._me_password(ident)
+            return self._admin_post(ident, path)
+        except ID.IdentityError as e:
+            return self._json({"error": str(e)}, 400)
+
+    def _alta_post(self, ident, path):
+        b = self._body(max_bytes=4096)
+        if b is None: return
+        lim = APP["alta_limit"]
+        if not lim.acquire(self.client_address[0]):
+            return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
+        try:
+            if path == "/api/alta/canjear":
+                enroll, user, role, kind = ident.redeem(b.get("token"))
+                return self._json({"enroll": enroll, "username": user, "role": role, "kind": kind})
+            enroll = b.get("enroll")
+            if path == "/api/alta/contrasena":
+                uri, secret = ident.set_password(enroll, b.get("password"))
+                try: svg = ID.qr_svg(uri)
+                except Exception: raise ID.IdentityError("no se pudo generar el QR en el servidor")   # fail-closed: nunca se recurre a un servicio externo
+                return self._json({"qr_svg": svg, "clave_manual": secret})
+            user, role = ident.confirm(enroll, b.get("code"))
+            return self._json({"ok": True, "username": user, "role": role})
+        finally:
+            lim.release()
+
+    def _me_password(self, ident):
+        s = APP["store"].session(self._token())
+        if not s: return self._json({"error": "sesión requerida"}, 401)
+        if not hmac.compare_digest(self.headers.get("X-CSRF-Token") or "", s["csrf"]):
+            return self._json({"error": "CSRF inválido"}, 403)
+        b = self._body(max_bytes=4096)
+        if b is None: return
+        lim = APP["login_limit"]
+        if not lim.acquire(s["username"].casefold()):
+            return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
+        try: ident.change_password(s["username"], b.get("current"), b.get("otp"), b.get("new"))
+        finally: lim.release()
+        return self._json({"ok": True, "nota": "contraseña cambiada; todas tus sesiones se han cerrado: inicia sesión de nuevo"}, extra={"Set-Cookie": f"{COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" + ("; Secure" if CLOUD else "")})
+
+    def _admin_post(self, ident, path):
+        s = self._admin_session(True)
+        if not s: return
+        b = self._body(max_bytes=4096)
+        if b is None: return
+        tok = self._token(); adm = s["username"]
+        if path == "/api/admin/reauth":
+            lim = APP["login_limit"]
+            if not lim.acquire(adm.casefold()):
+                return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
+            try: ok = ident.reauth(tok, adm, b.get("password"), b.get("otp"))
+            finally: lim.release()
+            if not ok: return self._json({"error": "reautenticación fallida"}, 401)
+            return self._json({"ok": True, "valida_segundos": ID.REAUTH_TTL})
+        if not ident.recently_reauthed(tok):   # operaciones sensibles: contraseña + TOTP recientes
+            return self._json({"error": "reautenticación requerida", "reauth": True}, 403)
+        if path == "/api/admin/invitar":
+            kind = "recuperacion" if b.get("kind") == "recuperacion" else "alta"
+            token = ident.invite(adm, b.get("username"), b.get("role"), b.get("accounts") if b.get("accounts") is not None else [], b.get("ttl_hours", ID.DEFAULT_TTL_H), kind)
+            host = PUBLIC_HOST if CLOUD else (self.headers.get("Host") or "")
+            return self._json({"enlace": ("https://" if CLOUD else "http://") + host + "/alta#" + token, "nota": "se muestra UNA sola vez; envíalo por un canal privado"})
+        if path == "/api/admin/invitacion/revocar":
+            ident.revoke_invitation(adm, int(b.get("id")) if str(b.get("id", "")).isdigit() else -1); return self._json({"ok": True})
+        if path == "/api/admin/usuario/recuperar":
+            u = ident.st.db.execute("SELECT 1 FROM users WHERE username=?", (b.get("username"),)).fetchone()
+            if not u: raise ID.IdentityError("usuario inexistente")
+            token = ident.invite(adm, b.get("username"), None, [], b.get("ttl_hours", 24), "recuperacion")
+            host = PUBLIC_HOST if CLOUD else (self.headers.get("Host") or "")
+            return self._json({"enlace": ("https://" if CLOUD else "http://") + host + "/alta#" + token, "nota": "se muestra UNA sola vez; el titular fija contraseña y segundo factor nuevos"})
+        user = b.get("username")
+        if not isinstance(user, str): raise ID.IdentityError("usuario inválido")
+        if path == "/api/admin/usuario/suspender": ident.set_active(adm, user, False); return self._json({"ok": True})
+        if path == "/api/admin/usuario/reactivar": ident.set_active(adm, user, True); return self._json({"ok": True})
+        return self._json({"ok": True, "sesiones_cerradas": ident.revoke_user_sessions(adm, user)})
 
     def _staging_denied(self):
         try:
@@ -378,14 +506,18 @@ class H(BaseHTTPRequestHandler):
                 if not STAGING and _s["role"] != "admin":
                     return self._json({"error": "solo administrador"}, 403)
             return self._json(status())
+        if path in ADMIN_GET and APP.get("ident"):
+            return self._admin_get(path)
         if path.startswith("/api/"):
             return self._api_get(path, q)
-        if path in ("/", "/index.html"):
+        if path in PAGINAS and APP.get("ident"):
+            f = PAGINAS[path]
+        elif path in ("/", "/index.html"):
             f = "index.html"
         elif path in ("/styles.css", "/styles7.css"):
             f = path[1:]
-        elif path == "/favicon.ico":
-            return self._send(204)
+        elif path in ICONOS:
+            f = ICONOS[path]
         else:
             m = STATIC_OK.match(path)
             f = m.group(1) if m else None
@@ -715,6 +847,8 @@ class H(BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         if not self._local_origin_ok():
             return self._json({"error": "origen no permitido"}, 403)
+        if APP.get("ident") and (path in ALTA_POST or path in ADMIN_POST or path == "/api/me/password"):   # ONBOARDING-004: identidad (alta por invitación, administración de usuarios, cambio de contraseña)
+            return self._ident_post(path)
         if STAGING and path not in ("/api/login", "/api/logout"):   # STAGING: ningún rol (ni admin ni approver) puede escribir; solo login y logout
             return self._staging_denied()
         if path not in ("/api/login", "/api/logout"):   # BLOQUEO CENTRAL (denegación por defecto): cualquier POST de un viewer, sea cual sea la ruta
@@ -1060,8 +1194,13 @@ def make_server(port=8765, admin_token=None, db_path=None, cfg_fn=None, admin_pa
         if _res: print("restauración pendiente:", "APLICADA" if _res.get("restaurado") else "RECHAZADA (" + str(_res.get("motivo"))[:120] + ")", flush=True)
         _RB.abrir_seguro(_dbp)   # V1.0: una BD dañada detiene el arranque con mensaje claro y SIN tocarla
     factors = load_factors(os.environ.get("AMAZON_PRO_MFA_CONFIG"))
-    require_mfa = CLOUD and (not STAGING or bool(factors))
+    onboarding = os.environ.get("AMAZON_PRO_ONBOARDING") == "1"
+    require_mfa = CLOUD and (not STAGING or bool(factors) or onboarding)
     APP["store"] = Store(_dbp, factors=factors, require_mfa=require_mfa)
+    APP["ident"] = None; APP["alta_limit"] = LoginLimit(); APP["alta_limit"].per_account = 20; APP["alta_limit"].per_process = 60
+    if onboarding:   # fail-closed: sin clave maestra válida NO se abre el puerto
+        APP["ident"] = ID.Identity(APP["store"], ID.KeyRing(os.environ.get("AMAZON_PRO_SEED_KEY")))
+        APP["store"].ident = APP["ident"]
     if CLOUD or restored:
         APP["store"].revoke_sessions()
     if restored:

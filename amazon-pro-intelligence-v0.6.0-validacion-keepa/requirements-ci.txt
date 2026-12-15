@@ -3,3 +3,4 @@
 -r requirements-ops.txt
 cffi==2.1.1
 pycparser==3.12
+segno==1.6.6

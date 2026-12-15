@@ -15,6 +15,9 @@ MENSAJES = {
     "MFA_AUSENTE": "producción cloud sin AMAZON_PRO_MFA_CONFIG: nadie podría iniciar sesión y no se admite arrancar sin MFA",
     "MFA_VACIO": "AMAZON_PRO_MFA_CONFIG no contiene ningún factor",
     "MFA_INVALIDO": "AMAZON_PRO_MFA_CONFIG no es válida (JSON usuario→factor Base32 de 32 caracteres, sin repetidos)",
+    "SEED_KEY_AUSENTE": "AMAZON_PRO_ONBOARDING=1 exige AMAZON_PRO_SEED_KEY (clave maestra de custodia de factores TOTP, fuera de la base de datos y de las copias)",
+    "SEED_KEY_INVALIDA": "AMAZON_PRO_SEED_KEY no es válida (formato v<N>:<base64 de 32 bytes>, versiones no repetidas)",
+    "QR_NO_DISPONIBLE": "AMAZON_PRO_ONBOARDING=1 exige las librerías 'segno' (QR local) y 'cryptography' instaladas desde requirements-ops.txt",
     "MFA_SIN_ADMIN": "AMAZON_PRO_MFA_CONFIG no incluye un factor para el administrador",
 }
 
@@ -36,7 +39,17 @@ def evaluar(env, load_factors=None):
         if bind not in LOOPBACK: p.append("BIND_PUBLICO_SIN_HOST")
         if any((env.get(k) or "").strip() for k in RENDER_MARCAS) and not cloud: p.append("RENDER_SIN_HOSTNAME")
         if env.get("AMAZON_PRO_STAGING") == "1": p.append("STAGING_SIN_CLOUD")
-    if valido and env.get("AMAZON_PRO_STAGING") != "1":   # producción cloud: MFA obligatorio
+    if env.get("AMAZON_PRO_ONBOARDING") == "1":   # ONBOARDING-004: custodia cifrada de factores + QR local; fail-closed
+        import importlib.util
+        raw = env.get("AMAZON_PRO_SEED_KEY")
+        if raw is None or not raw.strip(): p.append("SEED_KEY_AUSENTE")
+        else:
+            try:
+                from backend.identidad import KeyRing
+                KeyRing(raw)
+            except ValueError: p.append("SEED_KEY_INVALIDA")
+        if not (importlib.util.find_spec("segno") and importlib.util.find_spec("cryptography")): p.append("QR_NO_DISPONIBLE")
+    if valido and (env.get("AMAZON_PRO_STAGING") != "1" or env.get("AMAZON_PRO_ONBOARDING") == "1"):   # producción cloud (y staging con alta por invitación): MFA obligatorio del administrador
         raw = env.get("AMAZON_PRO_MFA_CONFIG")
         if raw is None: p.append("MFA_AUSENTE")
         elif not raw.strip() or raw.strip() == "{}": p.append("MFA_VACIO")
