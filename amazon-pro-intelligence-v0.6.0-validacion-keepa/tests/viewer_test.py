@@ -81,11 +81,14 @@ for p in GET:
     if ca != cv: diff.append((p, ca, cv))
     if cv == 403 or b"restringido" in bv.lower() or b"solo administrador" in bv.lower(): faltan.append((p, cv))
     if SENT.search(bv.decode("utf-8", "ignore")): secretos.append(p)
-check(f"{len(GET)} rutas GET: el viewer recibe el mismo estado HTTP que el admin (diferencias: {diff[:4]})", not diff)
-check(f"ninguna ruta GET responde 403/«solo administrador»/«restringido» al viewer ({faltan[:4]})", not faltan)
+# ONBOARDING-004: el visor deja de ser «administrador efectivo»; lee solo por una lista CERRADA de rutas. Lo que queda fuera se deniega en el servidor (403).
+RESTRINGIDAS = {"/api/ai/usage", "/api/ai/calls", "/api/coworkers/status", "/api/records", "/api/audit", "/api/keepa/status", "/api/keepa/ledger", "/api/keepa/export", "/api/eu/export", "/api/discovery/plan", "/api/v06/ai/calls"}
+dif_inesperadas = [d for d in diff if d[0].split("?")[0] not in RESTRINGIDAS]
+check(f"{len(GET)} rutas GET: fuera de las restringidas, el viewer recibe el mismo estado HTTP que el admin (diferencias inesperadas: {dif_inesperadas[:4]})", not dif_inesperadas)
+check(f"las {len(RESTRINGIDAS)} rutas restringidas responden 403 al viewer (lista cerrada en el servidor; antes dependía de elevarlo a administrador)", {p.split('?')[0] for p, c in faltan} == RESTRINGIDAS)
 check(f"ninguna respuesta contiene contraseñas, hashes ni claves ({secretos[:3]})", not secretos)
 check("EXCEPCIÓN DE SECRETOS: el viewer NO puede descargar el respaldo (contiene hashes y sesiones) → 403; el admin sí → 200", call(vw, "GET", "/api/v07/respaldo")[0] == 403 and call(adm, "GET", "/api/v07/respaldo")[0] == 200)
-check("/api/ai/usage y /api/keepa/status son legibles por el viewer (200)", call(vw, "GET", "/api/ai/usage")[0] == 200 and call(vw, "GET", "/api/keepa/status")[0] == 200)
+check("/api/ai/usage y /api/keepa/status YA NO son legibles por el viewer (403) y el admin sí las lee", call(vw, "GET", "/api/ai/usage")[0] == 403 and call(vw, "GET", "/api/keepa/status")[0] == 403 and call(adm, "GET", "/api/ai/usage")[0] == 200)
 b1 = {t: st.db.execute(f"SELECT COUNT(*) n FROM {t}").fetchone()["n"] for t in before}
 check("recorrer todas las pantallas (GET) no escribe en ninguna tabla de datos", b0 == b1 and before == after)
 

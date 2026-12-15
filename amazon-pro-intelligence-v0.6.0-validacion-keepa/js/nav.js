@@ -17,7 +17,7 @@
     { id: 'lanz', l: 'Lanzamientos', s: 'Lanzam.', i: '✈', subs: [{ l: 'Expediente', tab: 'lanz' }, { l: 'Pre-Launch', tab: 'prelaunch' }, { l: 'Europa · Mercados', tab: 'europa' }, { l: 'Economía comercial', tab: 'comercial' }] },
     { id: 'dir', l: 'Director IA', s: 'Director', i: '✦', subs: [{ l: 'Director', tab: 'dir' }, { l: 'Datos del Director', tab: 'k4', k4: 'dir' }] },
     { id: 'dec', l: 'Decisiones', s: 'Decisiones', i: '✔', hidden: true, subs: [{ l: 'Decisiones', tab: 'decisiones' }] },
-    { id: 'adm', l: 'Administración', s: 'Admin', i: '⚙', admin: true, subs: [{ l: 'Administración', tab: 'hist' }, { l: 'Laboratorio DEMO', tab: 'panel', demo: true }] },
+    { id: 'adm', l: 'Administración', s: 'Admin', i: '⚙', admin: true, subs: [{ l: 'Administración', tab: 'hist' }, { l: 'Usuarios', tab: 'usuarios' }, { l: 'Laboratorio DEMO', tab: 'panel', demo: true }] },
   ];
   const ST = { mode: 'real', sec: 'hoy', sub: 0, guard: false };
   try { const m = sessionStorage.getItem('apiMode'); if (m === 'demo' || m === 'real') ST.mode = m; } catch (e) { /* sin almacenamiento */ }
