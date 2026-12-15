@@ -60,6 +60,7 @@ jobs:
           tools/ci_sin_red.sh python tests/onboarding_005_test.py
           tools/ci_sin_red.sh python tests/onboarding_006_modo_test.py
           tools/ci_sin_red.sh python tests/acl_estricta_test.py
+          tools/ci_sin_red.sh python tests/demo_rollback_test.py
       - name: "FASE 3c · Alertas y registro"
         run: |
           tools/ci_sin_red.sh python tests/alert_access_test.py
