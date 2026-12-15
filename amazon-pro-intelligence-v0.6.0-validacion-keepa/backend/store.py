@@ -8,6 +8,8 @@ from . import security_monitor as MON
 KINDS = {"brand", "product", "dossier", "dataset", "evidence", "task", "ai_run", "query", "approval", "news", "cost_doc", "plan", "bench7_run"}
 ROLES = {"viewer": 0, "analyst": 1, "approver": 2, "admin": 3}   # viewer: SOLO LECTURA (lee como admin; nunca escribe)
 SESSION_TTL = 8 * 3600
+SCRYPT_PARALELO = 4
+_SCRYPT = threading.BoundedSemaphore(SCRYPT_PARALELO)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL, legal_entity TEXT NOT NULL, seller_central_ref TEXT, marketplaces TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY, pw_salt BLOB NOT NULL, pw_hash BLOB NOT NULL, role TEXT NOT NULL, accounts TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1);
@@ -58,7 +60,8 @@ class Store:
     # ---- usuarios / sesiones -------------------------------------------------------------------
     @staticmethod
     def _hash(pw, salt):
-        return hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+        with _SCRYPT:   # cada scrypt n=2^14,r=8 usa ~16 MiB: como máximo SCRYPT_PARALELO a la vez (4 → ~64 MiB) para no agotar los 512 MB del servicio
+            return hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
 
     def create_user(self, username, password, role, accounts):
         if role not in ROLES or len(password) < 10 or not username.isidentifier():

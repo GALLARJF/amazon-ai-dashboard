@@ -125,9 +125,53 @@ check("4.2 sin la clave v1, la incorporación pendiente se completa y el factor 
 st5, i5 = nuevo(); tok = i5.invite("admin", "lim_t", "viewer", [], 72); en = i5.redeem(tok)[0]; rs = [err(i5.set_password, en, PW) for _ in range(ID.MAX_PASSWORD_SETS + 2)]
 check("5.1 scrypt limitado por sesión de alta: tras %d contraseñas se rechaza" % ID.MAX_PASSWORD_SETS, rs[:ID.MAX_PASSWORD_SETS] == [None] * ID.MAX_PASSWORD_SETS and all(rs[ID.MAX_PASSWORD_SETS:]), rs)
 src = open(os.path.join(ROOT, "backend", "identidad.py")).read(); sp = src[src.index("    def set_password"):src.index("    def current_enrollment")]
-check("5.2 el scrypt de set_password se calcula FUERA del bloqueo de la BD", sp.index("digest = self.st._hash") < sp.index("BEGIN IMMEDIATE"))
+# 5.2 (006) comportamiento: durante el scrypt NINGÚN bloqueo de la BD está retenido (otro hilo puede tomarlo)
+import hashlib as _hl, backend.store as _bs
+_real_scrypt = _hl.scrypt; _inflight = [0]; _maxin = [0]; _libre = []; _calls = [0]; _gl = threading.Lock()
+def _scrypt_espia(*a, **k):
+    with _gl: _inflight[0] += 1; _maxin[0] = max(_maxin[0], _inflight[0]); _calls[0] += 1
+    _libre.append(not st6.lock._is_owned())   # el hilo que calcula NO posee el bloqueo de la BD
+    _real_scrypt_sleep = __import__("time").monotonic; _t0 = _real_scrypt_sleep()
+    while _real_scrypt_sleep() - _t0 < 0.05: pass   # mantiene el cálculo «en vuelo» un instante para medir solapamiento
+    try: return _real_scrypt(*a, **k)
+    finally:
+        with _gl: _inflight[0] -= 1
+st6, i6 = nuevo(); tok = i6.invite("admin", "par_t", "viewer", [], 72); en6 = i6.redeem(tok)[0]
+_hl.scrypt = _scrypt_espia
+try:
+    res = []; ths = [threading.Thread(target=lambda: res.append(err(i6.set_password, en6, PW))) for _ in range(24)]; [x.start() for x in ths]; [x.join() for x in ths]
+finally: _hl.scrypt = _real_scrypt
+check("5.2 PRESUPUESTO ATÓMICO: 24 solicitudes paralelas a set_password → como máximo %d calculan scrypt (calculados=%d)" % (ID.MAX_PASSWORD_SETS, _calls[0]), _calls[0] <= ID.MAX_PASSWORD_SETS and res.count(None) <= ID.MAX_PASSWORD_SETS and sum(1 for x in res if x and "demasiados" in x) >= 24 - ID.MAX_PASSWORD_SETS, (_calls[0], res.count(None)))
+check("5.2b el contador persistido no supera el límite y el resto fue rechazado SIN coste", st6.db.execute("SELECT pw_sets FROM invitations WHERE username='par_t'").fetchone()[0] == ID.MAX_PASSWORD_SETS)
+check("5.2c durante el scrypt el hilo que calcula NO retiene el bloqueo de la BD", _libre and all(_libre), _libre)
+check("5.2d concurrencia global de scrypt ≤ %d (≈%d MiB)" % (_bs.SCRYPT_PARALELO, _bs.SCRYPT_PARALELO * 16), _maxin[0] <= _bs.SCRYPT_PARALELO, _maxin[0])
+# contraseñas rechazadas por historial (recuperación) también consumen presupuesto ANTES del scrypt
+st7, i7 = nuevo(); _, e0, s0 = preparar(i7, "his_t"); i7.confirm(e0, code(s0)); avanza(40)
+tk7 = i7.invite("admin", "his_t", None, [], 24, "recuperacion"); e7 = i7.redeem(tk7)[0]; _calls[0] = 0; _hl.scrypt = _scrypt_espia; st6 = st7
+try:
+    res = []; ths = [threading.Thread(target=lambda: res.append(err(i7.set_password, e7, PW))) for _ in range(16)]; [x.start() for x in ths]; [x.join() for x in ths]
+finally: _hl.scrypt = _real_scrypt
+check("5.2e RECUPERACIÓN con contraseña repetida (rechazada por historial): ≤%d intentos calculan (cotejo con historial incluido); el resto sin coste" % ID.MAX_PASSWORD_SETS, _calls[0] <= ID.MAX_PASSWORD_SETS * 2 and sum(1 for x in res if x and "demasiados" in x) >= 16 - ID.MAX_PASSWORD_SETS and all(x for x in res), (_calls[0], res))
+check("5.2f y tras agotar el presupuesto una contraseña NUEVA válida también se rechaza (sesión de alta agotada)", "demasiados" in (err(i7.set_password, e7, "Distinta-Sintetica-9kL!x") or ""))
+# 006: _enrolling es de solo lectura y _expire no queda en transacción abierta
+st8_, i8_ = nuevo(); tk = i8_.invite("admin", "ctx_t", "viewer", [], 72); e8 = i8_.redeem(tk)[0]; avanza(ID.ENROLL_TTL + 1)
+st8_.db.commit(); antes = st8_.db.total_changes
+try: i8_._enrolling(e8)
+except ID.IdentityError: pass
+check("5.4 _enrolling es SOLO LECTURA: no escribe ni deja transacción abierta", st8_.db.total_changes == antes and not st8_.db.in_transaction)
+i8_.sweep()
+check("5.5 sweep() aplica la caducidad con commit propio (sin transacción pendiente) y purga secretos", st8_.db.execute("SELECT state FROM invitations WHERE username='ctx_t'").fetchone()[0] == "expirada" and not st8_.db.in_transaction)
+for nom, fn in (("set_password", lambda: i8_.set_password(e8, PW)), ("confirm", lambda: i8_.confirm(e8, "000000")), ("current_enrollment", lambda: i8_.current_enrollment(e8))):
+    err(fn); chk = not st8_.db.in_transaction
+    check("5.6 %s con sesión caducada: error limpio y SIN transacción abierta" % nom, chk)
+# 006: caminos con error dentro de `with db` (invite/revoke/list) no dejan transacción abierta y la caducidad se aplica igualmente
+st9, i9 = nuevo(); tk9 = i9.invite("admin", "rb_t", "viewer", [], 72); e9 = i9.redeem(tk9)[0]; avanza(ID.ENROLL_TTL + 1)
+for nom, fn in (("invite (duplicado)", lambda: i9.invite("admin", "rb_t", "viewer", [], 72)), ("revoke inexistente", lambda: i9.revoke_invitation("admin", 9999))):
+    err(fn); check("5.7 %s: error limpio sin transacción abierta" % nom, not st9.db.in_transaction)
+i9.list_invitations()
+check("5.8 tras list_invitations la sesión caducada está cerrada y sus secretos purgados", st9.db.execute("SELECT state, seed_ct FROM invitations WHERE username='rb_t'").fetchone()[0] == "expirada" and st9.db.execute("SELECT seed_ct FROM invitations WHERE username='rb_t'").fetchone()[0] is None and not st9.db.in_transaction)
 cf = src[src.index("    def confirm"):src.index("    # ---- gestión de usuarios")]
-check("5.3 confirm(): una sola transacción BEGIN IMMEDIATE, sin segundo bloque `with` de activación", cf.count("with self.lock") == 1 and "BEGIN IMMEDIATE" in cf)
+check("5.3 confirm(): una sola transacción BEGIN IMMEDIATE de activación (la caducidad va antes, con sweep() propio)", cf.count("with self.lock") == 1 and "BEGIN IMMEDIATE" in cf and "self.sweep()" in cf)
 
 # ---- 6. HTTP: perfiles, compatibilidad y endpoints públicos ----------------------------------------
 FACT = CF.Factors("admin", "auditor")

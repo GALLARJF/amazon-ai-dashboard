@@ -92,3 +92,9 @@ Administración › Usuarios: (1) **Confirmar** con contraseña + código TOTP n
 - Suspender a un usuario revoca sus invitaciones en curso; recuperar a un suspendido exige reactivarlo antes.
 - Dockerfile: instalación con `--require-hashes` desde `requirements-ci-hashes.txt` (cryptography, cffi, pycparser, segno). No se pudo construir la imagen en este entorno (sin demonio Docker): se verificó la misma instalación con hashes en un venv limpio Python 3.12 y las pruebas pasan con ese entorno. **Pendiente: build real de la imagen en el proveedor.**
 - Procedimiento exacto de despliegue/rollback: `docs/DESPLIEGUE_STAGING_ONBOARDING_005.md`.
+
+## 14. Cierre ONBOARDING-006
+- `set_password` reserva el presupuesto (`pw_sets`) de forma **atómica** (`UPDATE … WHERE pw_sets < MAX`) en una transacción corta **antes de cualquier scrypt**, incluido el cotejo con el historial en recuperación; las solicitudes rechazadas por política/historial consumen presupuesto; las que exceden el límite se rechazan **sin coste**.
+- Concurrencia global de scrypt acotada: `SCRYPT_PARALELO = 4` (≈64 MiB de los 512 MB), semáforo en `Store._hash`.
+- `_enrolling` es de solo lectura; la caducidad se aplica con `sweep()` en su propia transacción con commit, al inicio de `set_password`/`confirm`/`current_enrollment`; no queda transacción implícita abierta.
+- Procedimiento de despliegue: ver `DESPLIEGUE_STAGING_ONBOARDING_006.md`.

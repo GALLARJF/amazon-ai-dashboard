@@ -144,6 +144,12 @@ class Identity:
         self.st.db.execute("UPDATE invitations SET state='expirada', closed_at=? WHERE state='en_curso' AND enroll_expires<=?", (t, t))
         self._purge()
 
+    def sweep(self):
+        """Aplica caducidades y purga de secretos en una transacción PROPIA y confirmada. Se llama al inicio de cada operación pública, nunca dentro de otra."""
+        with self.lock, self.st.db:
+            self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
+            self._expire()
+
     def _purge(self):
         """Toda invitación cerrada (caducada, bloqueada, revocada o consumida) pierde sus secretos cifrados y su sesión de alta."""
         self.st.db.execute("""UPDATE invitations SET enroll_hash=NULL, pw_salt=NULL, pw_hash=NULL, seed_ver=NULL, seed_nonce=NULL, seed_ct=NULL
@@ -206,20 +212,26 @@ class Identity:
 
     def _enrolling(self, enroll):
         if not isinstance(enroll, str) or not (20 <= len(enroll) <= 128): raise IdentityError("sesión de alta no válida")
-        self._expire()
+        # SOLO LECTURA: no escribe ni abre transacción (las caducidades se aplican en sweep(), con su propio commit)
         r = self.st.db.execute("SELECT * FROM invitations WHERE enroll_hash=? AND state='en_curso'", (sha(enroll),)).fetchone()
         if not r or r["enroll_expires"] <= self.clock(): raise IdentityError("sesión de alta caducada; pide una invitación nueva")
         return r
 
     def set_password(self, enroll, password):
         """Fija la contraseña elegida por el titular (solo se guarda su hash) y genera el factor TOTP cifrado. Devuelve (otpauth_uri, secreto_base32) para el QR.
-        El scrypt (costoso) se calcula FUERA del bloqueo de la BD y como máximo MAX_PASSWORD_SETS veces por sesión de alta."""
+        PRESUPUESTO ATÓMICO: antes de CUALQUIER scrypt (incluido el cotejo con el historial de una recuperación) se reserva un intento en una transacción
+        BEGIN IMMEDIATE (UPDATE condicional pw_sets<MAX). Solo quien lo obtiene calcula; el resto recibe error sin coste. Las contraseñas rechazadas también consumen presupuesto."""
         if not isinstance(password, str) or len(password) < 12 or len(password) > 256: raise IdentityError("la contraseña debe tener al menos 12 caracteres")
-        with self.lock:
+        self.sweep()
+        with self.lock, self.st.db:
+            self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
             r = self._enrolling(enroll)
-            if r["pw_sets"] >= MAX_PASSWORD_SETS: raise IdentityError("demasiados intentos en esta sesión de alta; pide una invitación nueva")
-            user, kind = r["username"], r["kind"]
-            hist = self.st.db.execute("SELECT salt,digest FROM password_history WHERE username=?", (user,)).fetchall() if kind == "recuperacion" else []
+            cur = self.st.db.execute("UPDATE invitations SET pw_sets=pw_sets+1 WHERE id=? AND state='en_curso' AND pw_sets<?", (r["id"], MAX_PASSWORD_SETS))
+            if cur.rowcount != 1: bad = "demasiados intentos en esta sesión de alta; pide una invitación nueva"
+            else:
+                bad = None; user, kind = r["username"], r["kind"]
+                hist = self.st.db.execute("SELECT salt,digest FROM password_history WHERE username=?", (user,)).fetchall() if kind == "recuperacion" else []
+        if bad: raise IdentityError(bad)   # tras el commit
         if not AUTH.password_allowed(user, password): raise IdentityError("la contraseña no cumple la política (longitud, variedad y no contener el usuario)")
         if any(hmac.compare_digest(self.st._hash(password, h["salt"]), h["digest"]) for h in hist): raise IdentityError("no se puede reutilizar una contraseña reciente")
         salt = os.urandom(16); digest = self.st._hash(password, salt)
@@ -228,13 +240,15 @@ class Identity:
             self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
             r = self._enrolling(enroll)   # se revalida el estado en la misma transacción (revocación/caducidad concurrentes)
             ver, nonce, ct = self.keys.seal(user, secret.encode())
-            self.st.db.execute("UPDATE invitations SET pw_salt=?,pw_hash=?,seed_ver=?,seed_nonce=?,seed_ct=?,pw_sets=pw_sets+1 WHERE id=? AND state='en_curso'", (salt, digest, ver, nonce, ct, r["id"]))
+            cur = self.st.db.execute("UPDATE invitations SET pw_salt=?,pw_hash=?,seed_ver=?,seed_nonce=?,seed_ct=? WHERE id=? AND state='en_curso'", (salt, digest, ver, nonce, ct, r["id"]))
+            if cur.rowcount != 1: raise IdentityError("sesión de alta no válida")
         from urllib.parse import quote
         uri = "otpauth://totp/%s:%s?secret=%s&issuer=%s&period=30&digits=6" % (quote("AHT PRO"), quote(user), secret, quote("AHT PRO"))
         return uri, secret
 
     def current_enrollment(self, enroll):
         """Vuelve a mostrar el QR mientras la sesión de alta esté viva (descifra la semilla pendiente)."""
+        self.sweep()
         with self.lock:
             r = self._enrolling(enroll)
             if not r["seed_ct"]: raise IdentityError("falta fijar la contraseña")
@@ -246,6 +260,7 @@ class Identity:
         """Confirma el segundo factor y activa la cuenta en UNA SOLA transacción (BEGIN IMMEDIATE): el estado de la invitación, la semilla vigente,
         la validación del código y la creación/activación se leen y escriben bajo el mismo bloqueo. Si matching_step devuelve None nunca se activa nada."""
         t = self.clock(); bad = None; out = None
+        self.sweep()
         with self.lock, self.st.db:
             self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
             r = self._enrolling(enroll)   # estado en_curso, no caducada, no revocada ni bloqueada (releído dentro de la transacción)
