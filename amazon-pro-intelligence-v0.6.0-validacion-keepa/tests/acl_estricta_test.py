@@ -24,7 +24,7 @@ RR.proteger_acl(os.path.join(tempfile.gettempdir(), "x_carpeta"), lambda c: (cmd
 ic = [c for c in cmds if c and c[0] == "icacls"][0]
 check("proteger_acl retira por SID Administradores y Owner Rights (explícitas) en la MISMA orden de icacls, tras /inheritance:r", "/remove:g" in ic and "*S-1-5-32-544" in ic and "*S-1-3-4" in ic and ic.index("/inheritance:r") < ic.index("/remove:g"), ic)
 check("proteger_acl no retira al propio usuario ni a SYSTEM", "*" + SU not in ic[ic.index("/remove:g"):] and "*S-1-5-18" not in ic[ic.index("/remove:g"):])
-src = open(os.path.join(ROOT, "tools", "copia_externa.py")).read()
+src = open(os.path.join(ROOT, "tools", "copia_externa.py"), encoding="utf-8").read()
 check("copia_externa: carpeta de trabajo y resultado publicado se exigen en modo estricto", src.count("estricto=True") >= 3)
 check("copia_externa: el fichero se crea VACÍO y su ACL se exige ANTES de escribir datos", "open(path, \"xb\").close()" in src and src.index("exigir_acl(str(path)") < src.index("return open(path, \"wb\")"))
 # --- Parte 2: Windows real (CI y equipo del operador)
