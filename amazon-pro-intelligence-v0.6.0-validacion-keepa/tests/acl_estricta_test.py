@@ -47,9 +47,9 @@ if os.name == "nt":
         check("REAL: un fichero creado dentro hereda solo usuario + SYSTEM", principales(hijo) == [], principales(hijo))
         # ciclo real create/restore con RSA sintética
         from cryptography.hazmat.primitives.asymmetric import rsa
-        import sqlite3
+        from backend.store import Store
         key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-        db = os.path.join(base, "o.db"); c = sqlite3.connect(db); c.executescript("CREATE TABLE sessions(token_hash TEXT); CREATE TABLE t(a); INSERT INTO t VALUES(1);"); c.commit(); c.close()
+        db = os.path.join(base, "o.db"); st_ = Store(db, require_mfa=False); st_.db.commit(); st_.db.close()
         arch = os.path.join(base, "copia.aht"); r = CE.create(db, arch, key.public_key())
         check("REAL create: copia cifrada con ACL estricta (solo usuario + SYSTEM)", principales(arch) == [], principales(arch))
         out = os.path.join(base, "r.db"); CE.restore(arch, out, key, expected_sha256=r["sha256"])
