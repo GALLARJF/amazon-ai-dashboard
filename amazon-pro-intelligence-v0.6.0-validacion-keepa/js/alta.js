@@ -26,13 +26,13 @@
     const r = await post('/api/alta/contrasena', { enroll, password: $('pw').value });
     $('pw').value = ''; $('pw2').value = '';
     if (!r.ok) return msg(r.j.error || 'No se pudo continuar.');
-    $('qr').innerHTML = r.j.qr_svg; $('man').textContent = r.j.clave_manual; show(2);
+    $('qr').innerHTML = r.j.qr_svg; $('man').textContent = r.j.clave_manual; $('openapp').href = r.j.otpauth_uri || '#'; show(2);
   };
   $('b2').onclick = async () => {
     msg('');
     const r = await post('/api/alta/confirmar', { enroll, code: $('code').value.trim() });
     if (!r.ok) return msg(r.j.error || 'Código incorrecto.');
-    $('qr').innerHTML = ''; $('man').textContent = ''; $('code').value = ''; enroll = null; show(3);
+    $('qr').innerHTML = ''; $('man').textContent = ''; $('openapp').removeAttribute('href'); $('code').value = ''; enroll = null; show(3);
   };
   init();
 })();
