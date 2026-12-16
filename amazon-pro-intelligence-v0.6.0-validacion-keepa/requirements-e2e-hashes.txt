@@ -1,0 +1,7 @@
+# Dependencias SOLO del job e2e-navegador (ONBOARDING-012): cierre transitivo completo y fijado por hash (playwright 1.66.0 solo requiere greenlet).
+# No descarga navegadores: usa el Chrome del runner. Instalar con: pip install --require-hashes --only-binary=:all: -r requirements-e2e-hashes.txt
+greenlet==3.2.5 \
+    --hash=sha256:45fcea7b697b91290b36eafc12fff479aca6ba6500d98ef6f34d5634c7119cbe \
+    --hash=sha256:f96e2bb8a56b7e1aed1dbfbbe0050cb2ecca99c7c91892fd1771e3afab63b3e3
+playwright==1.66.0 \
+    --hash=sha256:1c761e39d5b665e38d99abf939781ea41d4d23a18c161683816c353d9726a143
