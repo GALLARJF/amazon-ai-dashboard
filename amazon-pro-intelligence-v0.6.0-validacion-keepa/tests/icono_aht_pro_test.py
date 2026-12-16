@@ -23,6 +23,10 @@ with server.make_server(0, db_path=":memory:", admin_password=CF.ADMIN_PW) as ap
         try: c.request(m, p, headers=h); r = c.getresponse(); return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read()
         finally: c.close()
     try:
+        # 010: la aplicación (index.html y scripts con datos) exige sesión; sin ella solo la pantalla de acceso
+        _c = http.client.HTTPConnection("127.0.0.1", app.server_port, timeout=5)
+        _c.request("POST", "/api/login", json.dumps({"username": "admin", "password": CF.ADMIN_PW, "otp": FACT.code("admin")}), {"Host": H, "X-Forwarded-Proto": "https", "Content-Type": "application/json"}); _r = _c.getresponse(); _r.read()
+        SES = {"Cookie": _r.getheader("Set-Cookie").split(";", 1)[0]}; _c.close()
         esperado = {"/icons/icon-192.png": (192, "image/png"), "/icons/icon-512.png": (512, "image/png"), "/icons/icon-maskable-512.png": (512, "image/png"), "/icons/apple-touch-icon.png": (180, "image/png"), "/icons/favicon-32.png": (32, "image/png")}
         for p, (px, mime) in esperado.items():
             s, h, b = rq("GET", p)
@@ -34,13 +38,13 @@ with server.make_server(0, db_path=":memory:", admin_password=CF.ADMIN_PW) as ap
         check("manifest mínimo: nombre, standalone, start_url y scope «/», colores petróleo", m["name"] == "Amazon PRO Intelligence Global" and m["short_name"] == "AHT PRO" and m["display"] == "standalone" and m["start_url"] == "/" and m["scope"] == "/" and m["theme_color"] == m["background_color"] == "#082630", m)
         check("manifest: iconos 192 y 512 «any» y 512 «maskable» que existen y se sirven", {(i["sizes"], i["purpose"]) for i in m["icons"]} == {("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")} and all(rq("GET", i["src"])[0] == 200 for i in m["icons"]))
         check("manifest sin service worker, sin cachés, sin start_url con datos ni claves extrañas", not (set(m) - {"name", "short_name", "description", "id", "start_url", "scope", "display", "background_color", "theme_color", "icons"}) and "serviceworker" not in json.dumps(m).lower())
-        s, h, b = rq("GET", "/")
+        s, h, b = rq("GET", "/", hdr=SES)
         csp = h["content-security-policy"]
         check("CSP permite manifest-src 'self' y no se amplía (default-src 'none', sin 'unsafe-eval', img-src solo self/data)", "manifest-src 'self'" in csp and "default-src 'none'" in csp and "unsafe-eval" not in csp and "img-src 'self' data:" in csp and "script-src 'self'" in csp, csp)
         html = b.decode()
         check("index.html enlaza favicon, PNG 32, apple-touch-icon, manifest y theme-color", all(x in html for x in ('rel="icon" href="/favicon.ico"', '/icons/favicon-32.png', 'rel="apple-touch-icon" href="/icons/apple-touch-icon.png"', 'rel="manifest" href="/manifest.webmanifest"', 'name="theme-color" content="#082630"')))
         check("el HTML no registra ningún service worker", "serviceWorker" not in html and not [f for f in os.listdir(os.path.join(ROOT, "js")) if "serviceWorker" in open(os.path.join(ROOT, "js", f), encoding="utf-8").read()])
-        s, h, b = rq("GET", "/js/instalar.js"); js = b.decode()
+        s, h, b = rq("GET", "/js/instalar.js", hdr=SES); js = b.decode()
         check("ICON-002: instalar.js servido como JavaScript, cargado por index.html y bajo la CSP (script-src 'self', sin inline)", s == 200 and h["content-type"].startswith("application/javascript") and 'src="js/instalar.js"' in html and 'id="instalarBox"' in html and "onclick" not in html.split('id="instalarBox"')[0][-400:])
         check("ICON-002: usa beforeinstallprompt con confirmación del navegador (prompt), y guía Windows/Android/iPhone", all(x in js for x in ("beforeinstallprompt", ".prompt()", "Windows", "Android", "iPhone", "Safari", "Compartir")))
         check("ICON-002: sin service worker, sin almacenamiento, sin red ni credenciales en el script", not any(x in js for x in ("serviceWorker", "localStorage", "sessionStorage", "indexedDB", "caches.", "fetch(", "XMLHttpRequest", "password", "token", "otp")))

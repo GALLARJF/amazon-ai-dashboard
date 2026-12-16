@@ -28,4 +28,4 @@ Sin cambios: la etiqueta STAGING sintético sigue visible (también en la pantal
 - Persisten pendientes anteriores: decisión reutilizar/crear servicio, custodia suplente, autorización de gasto, auditoría independiente. NO-GO Render.
 
 ## 7. Regresiones ejecutadas (Python 3.12)
-`acceso_010` 75/75 · `viewer` 32/32 · `arranque_failclosed` 37/37 · `onboarding_004` 106/106 (C3 ajustada: permite solo enlaces `<a>` a tiendas oficiales, sigue prohibiendo recursos externos) · `onboarding_005` 72/72 · `alta_individual` 35/35 · `onboarding_006_modo` 22+21+5 · `demo_dos_bd` 21/21 · `v100_persistencia` 16/16. CI: ver PR.
+`acceso_010` 75/75 · `viewer` 32/32 · `arranque_failclosed` 37/37 · `onboarding_004` 106/106 (C3 ajustada: permite solo enlaces `<a>` a tiendas oficiales, sigue prohibiendo recursos externos) · `onboarding_005` 72/72 · `alta_individual` 35/35 · `onboarding_006_modo` 22+21+5 · `demo_dos_bd` 21/21 · `v100_persistencia` 16/16 · `icono_aht_pro` 29/29 (ajustada: usa sesión para leer index.html e instalar.js) · las 28 suites del workflow pasan en local. CI: ver PR.
