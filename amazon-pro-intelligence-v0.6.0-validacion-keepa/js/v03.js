@@ -28,7 +28,7 @@
       if (!r.ok) return loginForm(r.j.error || 'Error de acceso', username);
       $('#modal').hidden = true;
       setRole(r.j.role);
-      V.user = r.j.user;
+      V.user = r.j.user; vigilarSesion();
       V.csrf = r.j.csrf;
       await boot();
     };
@@ -58,7 +58,12 @@
     el.innerHTML = `${(V.roleReal || V.role) === 'admin' ? `<button type="button" class="sessu sessbtn" id="sessAdmin" title="Administración de usuarios e invitaciones" aria-label="Administración de usuarios e invitaciones">${esc(V.user)} · ${esc(V.roleReal || V.role)} ⚙</button>` : `<span class="sessu">${esc(V.user)} · ${esc(V.roleReal || V.role)}</span>`}<select id="acSel" title="Cuenta (titular legal y Seller Central)">${V.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === V.account ? 'selected' : ''}>${esc(a.name)} · ${esc(a.legal_entity)} · ${esc(a.marketplaces.join(','))}</option>`).join('')}</select><button class="btn ghost sm" id="lgOut">Salir</button>`;
     const sa = $('#sessAdmin'); if (sa) sa.onclick = () => { if (window.NAV6) window.NAV6.go('adm', 1); };   // ONBOARDING-011: el distintivo de administrador abre Administración → Usuarios
     $('#acSel').onchange = async (e) => { V.account = e.target.value; V.dossierId = null; V.chat = []; await refreshAll(); };
-    $('#lgOut').onclick = async () => { await api('POST', '/api/logout', {}); Object.assign(V, { viewer: false, roleReal: null, user: null, role: null, csrf: null, account: null, dossiers: [], P: null, cw: null }); location.replace('/'); };
+    $('#lgOut').onclick = async () => {   // ONBOARDING-012: solo se abandona la app si el servidor confirmó el cierre (o la sesión ya no existía: 401); ante fallo de red/HTTP se avisa y la sesión sigue visible
+      const lo = $('#lgOut'); lo.disabled = true; const r = await api('POST', '/api/logout', {}); lo.disabled = false;
+      if (r.ok || r.status === 401) { Object.assign(V, { viewer: false, roleReal: null, user: null, role: null, csrf: null, account: null, dossiers: [], P: null, cw: null }); location.replace('/'); return; }
+      let e = $('#lgErr'); if (!e) { e = document.createElement('span'); e.id = 'lgErr'; e.setAttribute('role', 'alert'); e.className = 'sessu'; e.style.color = '#ffb4a8'; lo.insertAdjacentElement('afterend', e); }
+      e.textContent = 'No se pudo cerrar la sesión (' + (r.status ? 'error ' + r.status : 'sin conexión') + '). Sigue abierta: reintenta o cierra la pestaña.';
+    };
   }
 
   /* ---------- Director ---------- */
@@ -205,6 +210,13 @@
 
   function renderAll() { renderDirector(); renderCoworkers(); renderNews(); renderPilot(); if ($('#tab-hist').classList.contains('on')) renderHist(); }
   root.V03 = { V, api, renderHist, renderPilot, openCw, ask, loginForm, renderAll };
+  /* Sesión caducada con la pantalla ya abierta y sin llamadas API del usuario: comprobación periódica y al volver a la pestaña. Sin respuesta de red no se concluye nada (no se expulsa por un fallo de conexión). */
+  let vigilando = false;
+  async function comprobarSesion() {
+    if (!V.user) return;
+    try { const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' }); let j = {}; try { j = await r.json(); } catch (e) { /* sin cuerpo */ } if (r.status === 401 || (r.ok && !j.user)) location.replace('/'); } catch (e) { /* sin red: no concluyente */ }
+  }
+  function vigilarSesion() { if (vigilando) return; vigilando = true; setInterval(comprobarSesion, 60000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') comprobarSesion(); }); window.addEventListener('focus', comprobarSesion); }
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });   // atrás/adelante tras cerrar sesión: nunca mostrar la copia en caché de la app
   document.addEventListener('DOMContentLoaded', async () => {
     $('#dirSynth') && ($('#dirSynth').onclick = () => { if (!V.synth) { V.chat.push({ text: 'El expediente SINTÉTICO no está disponible para tu usuario (solo el administrador lo ve).' }); return renderDirector(); } V.synthSel = true; renderDirector(); ask('resumen general'); });
@@ -213,6 +225,6 @@
     $('#chips').innerHTML = ['Resumen general', 'Precio y margen', 'Competencia', 'Keywords', 'Stock', 'Cumplimiento'].map((c) => `<button type="button">${c}</button>`).join(''); $$('#chips button').forEach((b) => (b.onclick = () => ask(b.textContent)));
     $('#cwGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-cw]'); if (b) openCw(b.dataset.cw); });
     document.addEventListener('click', (e) => { const b = e.target.closest('#tabs button'); if (!b) return; if (b.dataset.tab === 'hist') renderHist(); if (b.dataset.tab === 'piloto') renderPilot(); });
-    const me = await api('GET', '/api/me'); if (me.j.user) { setRole(me.j.role); V.user = me.j.user; V.csrf = me.j.csrf; await boot(); } else { renderSession(); renderAll(); }
+    const me = await api('GET', '/api/me'); if (me.j.user) { setRole(me.j.role); V.user = me.j.user; V.csrf = me.j.csrf; vigilarSesion(); await boot(); } else { renderSession(); renderAll(); }
   });
 })(self);

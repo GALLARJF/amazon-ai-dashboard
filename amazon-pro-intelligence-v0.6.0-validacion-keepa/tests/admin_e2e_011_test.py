@@ -1,7 +1,7 @@
 """AHT-PRO-ONBOARDING-011 · E2E en NAVEGADOR REAL (Chrome + Playwright, clics y escritura reales): bloqueo prelogin, botón de administrador, panel de usuarios con reautenticación,
 alta de viewer y approver sintéticos, QR y activación con TOTP, entrada de los invitados, logout y atrás. Servidor real de la app (STAGING+ONBOARDING, BD temporal) tras un proxy local
 que solo añade X-Forwarded-Proto/Host (lo que haría Render). Todo sintético; sin red externa; sin invitaciones reales; los enlaces solo se manejan en memoria."""
-import base64, os, re, shutil, subprocess, sys, tempfile, time
+import base64, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]
 import cloud_fixtures as CF, e2e_util
 from backend import auth_policy as AUTH
@@ -15,8 +15,9 @@ KEY = "v1:" + base64.b64encode(bytes(range(32))).decode(); F = CF.Factors("admin
 CHROME = next((c for c in (os.environ.get("CHROME_BIN"), "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium") if c and os.path.exists(c)), None)
 tmp = tempfile.mkdtemp(prefix="aht_e2e011_"); port = e2e_util.puerto(); p = None; px = None
 PW = {"visor_demo": "Visor-Sintetica-3mN!x", "aprobador_demo": "Aprob-Sintetica-6pQ!x"}; sec = {}; enlaces = {}
+SHOT_OK = {"01_prelogin", "02_dashboard", "03_panel_usuarios"}   # lista cerrada: nada con QR, claves, enlaces ni tokens
 def shot(pg, n):
-    if SHOT: pg.screenshot(path=os.path.join(SHOT, n + ".png"))
+    if SHOT and not os.environ.get("CI") and n in SHOT_OK: pg.screenshot(path=os.path.join(SHOT, n + ".png"))
 def codigo(secret_b32, desde=0):
     return AUTH.totp(base64.b32decode(secret_b32), int(time.time()) // 30 + desde)
 try:
@@ -60,7 +61,7 @@ try:
         check("C reautenticación con contraseña + TOTP nuevo", True)
         for u, rol in (("visor_demo", "viewer"), ("aprobador_demo", "approver")):
             pg.fill("#iUser", u); pg.select_option("#iRole", rol); pg.click("[data-a='inv']"); pg.wait_for_selector("#lnk", timeout=15000)
-            enlaces[u] = pg.locator("#lnk").inner_text().strip(); shot(pg, "04_invitacion_" + rol)
+            enlaces[u] = pg.locator("#lnk").inner_text().strip()
             check("C invitación %s (%s): enlace de un solo uso mostrado UNA vez en pantalla" % (u, rol), re.search(r"/alta#.{20,}", enlaces[u]) is not None)
             pg.click("[data-a='hide']"); pg.wait_for_selector("#lnk", state="detached", timeout=15000); pg.wait_for_timeout(1200)
         tbl = pg.locator("#usuariosRoot").inner_text(); check("C el panel lista las invitaciones pendientes de ambos perfiles", "visor_demo" in tbl and "aprobador_demo" in tbl and "pendiente" in tbl)
@@ -68,10 +69,10 @@ try:
         # ===== D. ALTA individual de cada invitado en contexto aislado: QR, TOTP, activación =====
         for u, rol in (("visor_demo", "viewer"), ("aprobador_demo", "approver")):
             c2 = br.new_context(viewport={"width": 1280, "height": 900}, is_mobile=False); q = c2.new_page()
-            q.goto(B + enlaces[u].replace("https://demo.example.com", "").replace(B, "")); q.wait_for_selector("#s1:not([hidden])", timeout=15000); shot(q, "05_alta_paso1_" + rol)
+            q.goto(B + enlaces[u].replace("https://demo.example.com", "").replace(B, "")); q.wait_for_selector("#s1:not([hidden])", timeout=15000)
             check("D %s: /alta muestra el paso 1 (contraseña) para su invitación" % u, u in q.locator("#who").inner_text())
             q.fill("#pw", "corta"); q.fill("#pw2", "corta"); q.click("#b1"); q.wait_for_selector("#msg:not(:empty)", timeout=15000); check("D %s: contraseña débil rechazada en pantalla" % u, q.locator("#s1").is_visible())
-            q.fill("#pw", PW[u]); q.fill("#pw2", PW[u]); q.click("#b1"); q.wait_for_selector("#s2:not([hidden])", timeout=15000); shot(q, "06_alta_qr_" + rol)
+            q.fill("#pw", PW[u]); q.fill("#pw2", PW[u]); q.click("#b1"); q.wait_for_selector("#s2:not([hidden])", timeout=15000)
             check("D %s: QR visible (SVG local), clave manual, botón «Abrir en mi app» y enlaces oficiales" % u, q.locator("#qr svg").count() == 1 and q.locator("#qr svg").is_visible() and q.locator("#openapp").get_attribute("href").startswith("otpauth://totp/") and "play.google.com" in q.content() and "apps.apple.com" in q.content())
             q.locator("details summary").click(); sec[u] = q.locator("#man").inner_text().strip().replace(" ", ""); check("D %s: clave manual disponible" % u, len(sec[u]) >= 16)
             q.fill("#code", "000000"); q.click("#b2"); q.wait_for_selector("#msg:not(:empty)", timeout=15000); check("D %s: código TOTP incorrecto no activa" % u, q.locator("#s3").is_hidden())
@@ -80,7 +81,7 @@ try:
                 q.fill("#code", codigo(sec[u], d)); q.click("#b2"); 
                 try: q.wait_for_selector("#s3:not([hidden])", timeout=4000); ok = True; break
                 except Exception: pass
-            shot(q, "07_alta_activada_" + rol); check("D %s: código correcto → cuenta activada" % u, ok)
+            check("D %s: código correcto → cuenta activada" % u, ok)
             q.goto(B + enlaces[u].replace("https://demo.example.com", "").replace(B, "")); q.wait_for_timeout(1500)
             check("D %s: reabrir el mismo enlace NO permite repetir el alta" % u, q.locator("#s1").is_hidden() and q.locator("#s2").is_hidden())
             # entrar como invitado
@@ -90,7 +91,7 @@ try:
                 q.fill("#u", u); q.fill("#p", PW[u]); q.fill("#o", codigo(sec[u], d)); q.click("#go")
                 try: q.wait_for_selector("#sess .sessu", timeout=5000); entro = True; break
                 except Exception: pass
-            shot(q, "08_invitado_" + rol); check("D %s entra con contraseña + TOTP" % u, entro)
+            check("D %s entra con contraseña + TOTP" % u, entro)
             if entro:
                 check("D %s: sin botón de administrador (solo etiqueta de perfil %s)" % (u, rol), q.locator("#sessAdmin").count() == 0 and rol in q.locator("#sess .sessu").inner_text())
                 st = q.evaluate("fetch('/api/admin/usuarios',{credentials:'same-origin'}).then(r=>r.status)"); check("D %s: /api/admin/usuarios → 403 aunque se llame a mano" % u, st in (401, 403), st)
@@ -105,6 +106,35 @@ try:
         pg.locator("#lgOut").click(); pg.wait_for_selector("#lg", timeout=15000); check("E administrador: Salir → pantalla de acceso", pg.locator("#sessAdmin").count() == 0)
         pg.go_back(); pg.wait_for_timeout(1500); check("E administrador: ATRÁS tras salir no muestra la aplicación", pg.locator("#nav6").count() == 0 and pg.locator("#sess").count() == 0)
         pg.go_forward(); pg.wait_for_timeout(1500); check("E administrador: ADELANTE → pantalla de acceso, nunca la app en caché", pg.locator("#lg").count() == 1 and pg.locator("#nav6").count() == 0)
+        # ===== F. CASOS LÍMITE (ONBOARDING-012): logout con fallo y sesión caducada con la pantalla abierta =====
+        def entrar_admin(page):
+            page.goto(B + "/"); page.fill("#u", "admin"); page.fill("#p", CF.ADMIN_PW); page.fill("#o", F.code("admin")); page.click("#go"); page.wait_for_selector("#sess .sessu", timeout=15000)
+        for etiqueta, accion in (("red caída (abort)", lambda r: r.abort()), ("HTTP 500", lambda r: r.fulfill(status=500, body="{}", content_type="application/json")), ("HTTP 403", lambda r: r.fulfill(status=403, body="{}", content_type="application/json"))):
+            cf = br.new_context(viewport={"width": 1280, "height": 900}); pf = cf.new_page(); entrar_admin(pf)
+            pf.route("**/api/logout", lambda route, request, a=accion: a(route)); pf.locator("#lgOut").click(); pf.wait_for_selector("#lgErr", timeout=15000)
+            check("F logout con fallo (%s): se AVISA y NO se redirige; la aplicación sigue visible" % etiqueta, pf.locator("#lgErr").inner_text().startswith("No se pudo cerrar") and pf.locator("#nav6").count() == 1 and pf.locator("#lg").count() == 0)
+            estado = pf.evaluate("fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(j=>j.user)")
+            check("F logout con fallo (%s): la sesión del servidor SIGUE válida (el aviso es veraz)" % etiqueta, estado == "admin", estado)
+            pf.unroute("**/api/logout"); pf.locator("#lgOut").click(); pf.wait_for_selector("#lg", timeout=15000)
+            check("F logout con fallo (%s): reintentar con éxito → pantalla de acceso y sesión cerrada" % etiqueta, pf.evaluate("fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(j=>j.user)") is None)
+            cf.close()
+        def caducar():
+            db = sqlite3.connect(tmp + "/d/a.db"); db.execute("UPDATE sessions SET expires=?", (time.time() - 10,)); db.commit(); db.close()
+        for etiqueta, disparo in (("al volver a la pestaña (visibilitychange)", lambda pg_: pg_.evaluate("document.dispatchEvent(new Event('visibilitychange'))")), ("por el temporizador (60 s, reloj simulado)", None)):
+            ci = br.new_context(viewport={"width": 1280, "height": 900}); pi = ci.new_page()
+            if disparo is None: pi.clock.install()
+            entrar_admin(pi); pi.locator("#sessAdmin").click(); pi.wait_for_selector("#usuariosRoot table", timeout=15000)
+            llamadas = []; pi.on("request", lambda rq_: llamadas.append(rq_.url) if "/api/" in rq_.url else None)
+            caducar()
+            if disparo: disparo(pi)
+            else: pi.clock.run_for(61000)
+            pi.wait_for_selector("#lg", timeout=15000)
+            check("F sesión caducada con la pantalla abierta y SIN acciones del usuario (%s) → pantalla de acceso" % etiqueta, pi.locator("#nav6").count() == 0 and pi.locator("#sess").count() == 0 and pi.locator("#usuariosRoot").count() == 0)
+            check("F tras caducar: scripts y API con esa cookie → 401", pi.request.get(B + "/js/data.js").status == 401 and pi.request.get(B + "/api/admin/usuarios").status == 401)
+            ci.close()
+        # sin red NO se expulsa (no concluyente): el vigilante no cierra la pantalla por un fallo de conexión
+        cn = br.new_context(viewport={"width": 1280, "height": 900}); pn = cn.new_page(); entrar_admin(pn); pn.route("**/api/me", lambda r: r.abort())
+        pn.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); pn.wait_for_timeout(1500); check("F fallo de red en la comprobación: no expulsa ni rompe la sesión visible", pn.locator("#nav6").count() == 1 and pn.locator("#lg").count() == 0); cn.close()
         check("sin excepciones JavaScript en la pantalla de acceso/administrador", not errores, errores[:3])
         br.close()
 finally:
