@@ -40,7 +40,7 @@
   function shell() {
     const el = $('#bench7'); if (!el || el.dataset.built) return; el.dataset.built = '1';
     el.innerHTML = `<div class="bn7"><aside class="hs7 card7"><h4>Historial <small>persistente · SQLite</small></h4><ul id="b7Hist" class="hl7"></ul><p class="muted sm7">Los resultados se guardan en el servidor y entran en el respaldo existente.</p></aside>
-      <section class="mn7"><div class="ctx7">
+      <section class="mn7"><p class="muted sm7" id="b7Scope" role="status"></p><div class="ctx7">
         <label class="f7"><span>Producto ·</span><select id="b7Prod" class="ro-ok" data-view-filter><option value="">Sin producto</option></select></label>
         <label class="f7"><span>ASIN ·</span><input id="b7Asin" class="ro-ok" data-view-filter maxlength="10" placeholder="ASIN (10 caract.)" aria-label="ASIN"></label>
         <label class="f7"><span>País ·</span><select id="b7Cty" class="ro-ok" data-view-filter></select></label>
@@ -77,7 +77,7 @@
   }
   function onShow(id) {
     document.body.classList.toggle('dash7on', id === 'hoy' || id === 'bench');
-    if (id === 'bench') { shell(); if (root.V03 && root.V03.V && root.V03.V.user) load(); else { const h = $('#b7Hist'); if (h) h.innerHTML = '<li class="muted">Inicia sesión para ver el historial</li>'; } }
+    if (id === 'bench') { shell(); try { const sc = $('#b7Scope'); if (sc && root.DASH7) { const c = root.DASH7.ctx(); sc.textContent = 'Ámbito activo: ' + (c.scope || 'sin cuenta') + ' · El benchmarking es una investigación de mercado (catálogo + país propios de esta pantalla); no filtra ventas ni mezcla datos de cuenta con el consolidado.'; } } catch (e) { /* sin contexto */ } if (root.V03 && root.V03.V && root.V03.V.user) load(); else { const h = $('#b7Hist'); if (h) h.innerHTML = '<li class="muted">Inicia sesión para ver el historial</li>'; } }
   }
   root.BENCH7 = { onShow, load, S };
 })(self);

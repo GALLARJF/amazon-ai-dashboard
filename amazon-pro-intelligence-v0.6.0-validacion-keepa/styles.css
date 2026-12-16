@@ -420,3 +420,4 @@ input.vro-field,select.vro-field,textarea.vro-field{opacity:.7;cursor:not-allowe
 
 /* ONBOARDING-011 */
 .sessbtn{background:transparent;border:1px solid currentColor;border-radius:8px;color:inherit;font:inherit;padding:4px 10px;cursor:pointer}.sessbtn:hover,.sessbtn:focus-visible{background:rgba(31,181,201,.18);outline:2px solid #1fb5c9}
+.sessc{color:#18e6ff;font-weight:600}

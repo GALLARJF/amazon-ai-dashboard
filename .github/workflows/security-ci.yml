@@ -63,6 +63,9 @@ jobs:
           tools/ci_sin_red.sh python tests/demo_rollback_test.py
           tools/ci_sin_red.sh python tests/demo_dos_bd_test.py
           tools/ci_sin_red.sh python tests/acceso_010_test.py
+          tools/ci_sin_red.sh python tests/onboarding_013_test.py
+          tools/ci_sin_red.sh python tests/catalogo_013_test.py
+          tools/ci_sin_red.sh python tests/simlab_013_test.py
       - name: "FASE 3c · Alertas y registro"
         run: |
           tools/ci_sin_red.sh python tests/alert_access_test.py
@@ -96,6 +99,8 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r requirements-e2e-hashes.txt
       - name: "E2E en Chrome real (ONBOARDING-011): acceso exclusivo, botón admin, alta viewer/approver sintéticos, QR"
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/admin_e2e_011_test.py
+      - name: "E2E en Chrome real (AHT-PRO-013): filtros División→Producto→Región→País→Periodo, cabecera, roles, alta interrumpida y bloqueo visual local"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/dash_e2e_013_test.py
 
   imagen-docker:
     runs-on: ubuntu-latest
@@ -140,6 +145,15 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/amazon-pro-intelligence-v0.6.0-validacion-keepa/tests/_sin_red
         run: |
           python tests/acl_estricta_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: "FASE 3c · AHT-PRO-013 en Windows: ciclo de alta, catálogo/filtros y Simulation Lab (sin red, sin credenciales)"
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}/amazon-pro-intelligence-v0.6.0-validacion-keepa/tests/_sin_red
+        run: |
+          python tests/onboarding_013_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/simlab_013_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: "FASE 4a · Procedimiento del operador contra ESTE commit con entorno heredado hostil (centinelas): saneado, PASS e informe sin valores"
         shell: pwsh

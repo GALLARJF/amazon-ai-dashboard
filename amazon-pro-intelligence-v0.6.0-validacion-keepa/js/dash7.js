@@ -4,7 +4,7 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const D = () => root.D7C, F = { line: 'all', sub: 'all', region: 'all', country: 'all', period: 'mes' };
+  const D = () => root.D7C, F = { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia' };
   const nf = (x, d) => (x == null ? 'Sin datos' : x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' }));
   const eur = (x) => (x == null ? 'Sin datos' : nf(x, 2) + ' €'), pc = (x) => (x == null ? 'Sin datos' : nf(x, 2) + ' %');
   const demo = () => !root.NAV6 || root.NAV6.state.mode === 'demo';
@@ -28,7 +28,16 @@
     const ropts = [['all', 'Global'], ...d.REGIONS.map((x) => [x.id, x.l])];
     const fut = d.FUTURE.filter((c) => !rg || c.region === rg.id).map((c) => [c.id, c.l + ' (futuro, sin configurar)', true]);
     const copts = [['all', 'Todos'], ...(rg ? rg.countries : d.REGIONS.flatMap((x) => x.countries)).map((c) => [c.id, c.l]), ...fut];
-    return `${select('f7Line', 'AHT', lopts, F.line)}${ln && ln.subs ? select('f7Sub', 'PHIVITAL', [['all', 'Todas'], ...ln.subs.map((s) => [s.id, s.l])], F.sub) : ''}${select('f7Reg', 'Región', ropts, F.region)}${select('f7Cty', 'País', copts, F.country)}${select('f7Per', 'Periodo', d.PERIODS.map((x) => [x.id, x.l]), F.period)}`;
+    const pl = productList(), popts = [['all', pl.none ? 'Sin catálogo autorizado' : 'Todos'], ...pl.items.map((x) => [x.id, x.l])];
+    const w = d.windowDays(), pers = [...d.PERIODS.map((x) => [x.id, x.l]), ['custom', 'Rango de fechas']];
+    const rng = F.period === 'custom' ? `<label class="f7"><span>Desde ·</span><input type="date" id="f7From" class="ro-ok" data-view-filter aria-label="Fecha inicial" value="${esc(F.from)}" min="${w.from}" max="${w.to}"></label><label class="f7"><span>Hasta ·</span><input type="date" id="f7To" class="ro-ok" data-view-filter aria-label="Fecha final" value="${esc(F.to)}" min="${w.from}" max="${w.to}"></label>${select('f7Gran', 'Granularidad', [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']], F.gran)}` : '';
+    return `${select('f7Line', 'División', lopts, F.line)}${ln && ln.subs ? select('f7Sub', 'PHIVITAL', [['all', 'Todas'], ...ln.subs.map((s) => [s.id, s.l])], F.sub) : ''}${select('f7Prod', 'Producto', popts, F.product)}${select('f7Reg', 'Región', ropts, F.region)}${select('f7Cty', 'País', copts, F.country)}${select('f7Per', 'Periodo', pers, F.period)}${rng}<button type="button" id="f7Reset" class="ro-ok h7b" aria-label="Restablecer filtros">Restablecer</button>`;
+  }
+  // Catálogo de productos: DEMO → generado desde las divisiones; datos reales → SOLO el catálogo autorizado por el servidor (cuenta/rol). Nunca se inventan SKU.
+  function productList() {
+    if (demo()) return { items: D().productsOf(F.line), none: false };
+    const c = root.CAT13; if (!c || !c.ok) return { items: [], none: true };
+    return { items: c.products.filter((x) => F.line === 'all' || x.division === F.line).map((x) => ({ id: x.id, l: x.name })), none: !c.products.length };
   }
   // gráfico individual por KPI (área, barras, escalón, barras+línea, medidor). Solo con serie DEMO explícita; sin serie → «Sin datos».
   function spark(kind, ser, col) {
@@ -48,10 +57,11 @@
   // [métrica, clase, título, tipo de gráfico, color, icono, variación DEMO]
   const KP = [['bruto', 'cy', 'Facturación <br>bruta', 'area', '#18e6ff', '€', '+12,4 %'], ['neto', 'cy', 'Ventas netas <br>sin IVA', 'bars', '#18e6ff', 'Σ', '+11,8 %'], ['uds', 'bl', 'Unidades <br>vendidas', 'steparea', '#3b82f6', '▣', '+10,0 %'],
     ['ads', 'vi', 'Inversión <br>publicitaria', 'bars', '#b968ff', '◉', '+8,6 %'], ['contrib', 'gr', 'Contribución <br>total', 'barsline', '#37e08a', '↗', '+14,7 %'], ['pct', 'gr', 'Contribución <br>(%)', 'gauge', '#37e08a', '%', '+2,7 pp']];
+  function tlSer(m) { const t = D().timeline(F, m === 'pct' ? 'neto' : m); return t && t.length > 1 ? t.map((x) => x.value) : null; }
   function kpiHtml(c, isDemo) {
     return KP.map(([m, cls, t, kind, col, ic, dl]) => {
       const raw = m === 'pct' ? (c && c.contribPct) : (c && c[m]), v = raw == null ? 'Sin datos' : m === 'pct' ? pc(raw) : m === 'uds' ? nf(raw, 0) : eur(raw);
-      const ser = isDemo && raw != null ? D().series(F, m) : null;
+      const ser = isDemo && raw != null ? (F.period === 'custom' ? tlSer(m) : D().series(F, m)) : null;
       return `<article class="k7 ${cls}" data-k="${m}"><header class="kh7"><i class="ki7" aria-hidden="true">${ic}</i><h4>${t}</h4>${ser ? `<span class="dl7" title="Variación DEMO frente al periodo anterior">▲${dl}</span>` : ''}</header><div class="v7">${v}</div>${spark(kind, ser, col)}${m === 'contrib' ? '<small>excluye overhead general</small>' : m === 'pct' ? '<small>ponderada sobre ventas netas</small>' : ''}</article>`;
     }).join('');
   }
@@ -66,8 +76,11 @@
       <ul class="lg7">${c.donut.map((s, i) => `<li class="${s.neg ? 'neg' : ''}"><i style="background:${s.neg ? 'transparent;border:2px dashed #ff5a5a' : COL[i]}"></i><span>${esc(s.l === 'Comisiones' ? 'Comisiones Amazon' : s.l)}${s.neg ? ' (pérdida · fuera del anillo)' : ''}</span><b>${money(s.eur)}</b><em style="color:${s.neg ? '#ff6b6b' : COL[i]}">${pc(s.pct)}</em></li>`).join('')}</ul></div>`;
   }
   function ctxText() { const d = D(), l = d.LINES.find((x) => x.id === F.line), sb = l && l.subs && l.subs.find((x) => x.id === F.sub), rg = d.REGIONS.find((x) => x.id === F.region), ct = rg && rg.countries.find((x) => x.id === F.country), pr = d.PERIODS.find((x) => x.id === F.period);
-    return [l ? l.l : 'Consolidado AHT', sb ? sb.l : null, rg ? rg.l : 'Global', ct ? ct.l : null, pr.l].filter(Boolean).join(' · '); }
-  function ctx() { return { line: F.line, sub: F.sub, region: F.region, country: F.country, period: F.period }; }
+    const pd = F.product !== 'all' ? (productList().items.find((x) => x.id === F.product) || { l: F.product }).l : null, rn = F.period === 'custom' ? (F.from + ' → ' + F.to + ' (' + ({ dia: 'día', semana: 'semana', mes: 'mes' }[F.gran] || 'día') + ')') : pr.l;
+    return [scopeText(), l ? l.l : 'Consolidado AHT', sb ? sb.l : null, pd, rg ? rg.l : 'Global', ct ? ct.l : null, rn].filter(Boolean).join(' · '); }
+  // Alcance activo, no ambiguo: la demo es un consolidado ficticio; con datos reales se nombra la cuenta (nunca se mezcla cuenta con consolidado).
+  function scopeText() { const V = root.V03 && root.V03.V; if (demo()) return 'DEMO consolidado ficticio'; const a = V && (V.accounts || []).find((x) => x.id === V.account); return a ? 'Cuenta: ' + a.name : 'Sin cuenta'; }
+  function ctx() { return { line: F.line, sub: F.sub, product: F.product, region: F.region, country: F.country, period: F.period, from: F.from, to: F.to, gran: F.gran, scope: scopeText(), mode: demo() ? 'demo' : 'real' }; }   // 013: el Director IA recibe el MISMO contexto que KPIs y alertas (incluye producto, rango y ámbito: consolidado demo vs cuenta)
   function shell() {   // el esqueleto (incluido el chat con su borrador y su estado de pantalla completa) se crea UNA vez; los filtros solo actualizan sus zonas
     const el = $('#dash7'); if (!el || el.dataset.built) return; el.dataset.built = '1';
     el.innerHTML = `<div class="filt7" id="filt7"></div>
@@ -83,7 +96,7 @@
     $('#rot7').innerHTML = `<div class="rot7 ${isDemo ? 'demo' : 'real'}" role="note"><b>${isDemo ? 'DEMO · DATOS FICTICIOS' : 'DATOS DE AHT'}</b><span>${isDemo ? 'Datos simulados · Ejemplo coherente y aislado. No representa resultados de AHT.' : 'Sin datos: aún no hay fuente de ventas conectada a este dashboard (pendiente). No se muestra nada inventado.'}</span></div>`;
     const act = document.activeElement && document.activeElement.id; $('#filt7').innerHTML = filtersHtml(); if (act && /^f7/.test(act)) { const n = document.getElementById(act); if (n) n.focus(); }
     $('#kg7').innerHTML = kpiHtml(c, isDemo);
-    $('#dn7w').innerHTML = c && c.empty ? '<p class="muted">Sin datos: la combinación de filtros no tiene ventas.</p>' : donut(c);
+    $('#dn7w').innerHTML = c && c.empty ? '<p class="muted" role="status">' + (c.error ? 'Sin datos: ' + esc(c.error) + '.' : 'Sin datos: la combinación de filtros no tiene ventas.') + '</p>' : donut(c);
     $('#c7Ctx').textContent = ctxText(); notifs(); roHint(); chatLog();
   }
   function roHint() { const V = root.V03 && root.V03.V, ro = document.body.classList.contains('staging') || (V && V.viewer) || document.getElementById('envBanner'); const h = $('#c7Ro'); if (h) h.hidden = !ro; }
@@ -116,8 +129,10 @@
   function bind() {
     document.addEventListener('change', (e) => {
       const t = e.target; if (!t.id || !t.id.startsWith('f7')) return;
-      if (t.id === 'f7Line') { F.line = t.value; F.sub = 'all'; } else if (t.id === 'f7Sub') F.sub = t.value; else if (t.id === 'f7Reg') { F.region = t.value; F.country = 'all'; } else if (t.id === 'f7Cty') F.country = t.value; else if (t.id === 'f7Per') F.period = t.value; render();
+      if (t.id === 'f7Line') { F.line = t.value; F.sub = 'all'; F.product = 'all'; } else if (t.id === 'f7Sub') { F.sub = t.value; F.product = 'all'; } else if (t.id === 'f7Prod') F.product = t.value; else if (t.id === 'f7Reg') { F.region = t.value; F.country = 'all'; } else if (t.id === 'f7Cty') F.country = t.value; else if (t.id === 'f7Per') { F.period = t.value; if (t.value === 'custom' && (!F.from || !F.to)) { const w = D().windowDays(); F.to = w.to; F.from = new Date(Date.parse(w.to + 'T00:00:00Z') - 29 * 86400000).toISOString().slice(0, 10); } }
+      else if (t.id === 'f7From') F.from = t.value; else if (t.id === 'f7To') F.to = t.value; else if (t.id === 'f7Gran') F.gran = t.value; render();
     });
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#f7Reset')) { Object.assign(F, { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia' }); render(); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('c7full')) { $('#chat7card').classList.remove('full'); document.body.classList.remove('c7full'); } });
   }
   function onShow(id) { document.body.classList.toggle('dash7on', id === 'hoy' || id === 'bench'); if (id === 'hoy') render(); }

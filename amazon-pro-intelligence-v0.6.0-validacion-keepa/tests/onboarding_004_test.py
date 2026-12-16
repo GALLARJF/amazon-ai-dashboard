@@ -1,7 +1,7 @@
 """AHT-PRO-ONBOARDING-004 · incorporación por invitación, gestión de usuarios, custodia cifrada TOTP, perfil ejecutivo y escritura mínima en staging.
 TODO SINTÉTICO: usuarios, contraseñas, claves maestras y TOTP inventados; reloj simulado; sin red, SMTP, SP-API, Render ni datos reales.
 Estas pruebas NO sustituyen la validación real en Frankfurt con dispositivos reales (eso queda PENDIENTE / NO PROBADO)."""
-import base64, contextlib, http.client, io, json, os, shutil, sqlite3, sys, tempfile, threading, time
+import hashlib, base64, contextlib, http.client, io, json, os, shutil, sqlite3, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]
 _t = [time.time()]
@@ -113,7 +113,10 @@ try:
     libre(); s, h, b = rq(app, "POST", "/api/alta/canjear", {"token": "x" * 43}); check("C4 token inexistente: 400 uniforme sin detalle", s == 400 and b == {"error": "invitación no válida"})
     libre(); s, h, c = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana})
     check("C5 canje válido: devuelve sesión de alta, usuario y rol (sin token de invitación)", s == 200 and c["username"] == "ana_t" and c["role"] == "viewer" and tok_ana not in json.dumps(c) and "no-store" in h["cache-control"])
-    libre(); check("C6 REUTILIZACIÓN: el mismo token no se puede canjear dos veces", rq(app, "POST", "/api/alta/canjear", {"token": tok_ana})[0] == 400)
+    # ONBOARDING-013: el MISMO enlace de un alta en curso (no activada) REANUDA con una sesión nueva; la anterior deja de valer. Un enlace ya ACTIVADO no se reutiliza (ver acceso 013).
+    libre(); s6, h6, c6 = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana})
+    check("C6 REANUDACIÓN: el mismo enlace rota la sesión de alta (la anterior queda inválida)", s6 == 200 and c6["enroll"] != c["enroll"] and c6.get("resumed") is True)
+    c = c6
     check("C7 la cuenta NO existe ni está activa antes de confirmar el segundo factor", st.db.execute("SELECT 1 FROM users WHERE username='ana_t'").fetchone() is None)
     PW = "Titular-Sintetica-7mK!"
     for malo, why in (("corta1A!", "corta"), ("sinnumeros-ABCDEF!", "sin dígitos"), ("Ana_t-Sintetica-77!", "contiene el usuario")):
@@ -138,9 +141,11 @@ try:
     # concurrencia
     s, h, b = adm.post("/api/admin/invitar", {"username": "con_t", "role": "viewer"}); tok_con = b["enlace"].split("#", 1)[1]
     libre(); server.APP["alta_limit"].per_account = 200; server.APP["alta_limit"].per_process = 400; server.APP["alta_limit"].concurrency = 20
-    res = []; ths = [threading.Thread(target=lambda: res.append(rq(app, "POST", "/api/alta/canjear", {"token": tok_con})[0])) for _ in range(12)]
+    res = []; ths = [threading.Thread(target=lambda: res.append(rq(app, "POST", "/api/alta/canjear", {"token": tok_con})[2].get("enroll"))) for _ in range(12)]
     [x.start() for x in ths]; [x.join() for x in ths]
-    check("C21 CANJE CONCURRENTE: de 12 intentos simultáneos exactamente uno prospera", res.count(200) == 1 and res.count(400) + res.count(429) == 11, res)
+    # 013: el canje concurrente del MISMO enlace resuelve en UNA sola sesión de alta válida (las demás quedan sustituidas)
+    validas = [e for e in set(res) if e and st.db.execute("SELECT 1 FROM invitations WHERE enroll_hash=? AND state='en_curso'", (hashlib.sha256(e.encode()).hexdigest(),)).fetchone()]
+    check("C21 CANJE CONCURRENTE: de 12 canjes simultáneos queda exactamente UNA sesión de alta válida", len(validas) == 1, len(validas))
     # bloqueo por fallos
     s, h, b = adm.post("/api/admin/invitar", {"username": "blo_t", "role": "viewer"}); tk = b["enlace"].split("#", 1)[1]
     libre(); c2 = rq(app, "POST", "/api/alta/canjear", {"token": tk})[2]; libre(); rq(app, "POST", "/api/alta/contrasena", {"enroll": c2["enroll"], "password": "Bloq-Sintetica-3zQ!"})

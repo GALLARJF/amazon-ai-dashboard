@@ -41,9 +41,10 @@
     if (!lockUi.mo) { lockUi.mo = new MutationObserver(() => { clearTimeout(lockUi.t); lockUi.t = setTimeout(apply, 30); }); lockUi.mo.observe(document.body, { childList: true, subtree: true }); }
     apply();
   }
+  async function loadCat13() { root.CAT13 = null; if (!V.account) return; const r = await api('GET', '/api/v13/catalogo?account=' + encodeURIComponent(V.account)); root.CAT13 = r.ok ? { ok: true, products: r.j.products || [], scope: r.j.scope } : { ok: false, status: r.status }; }
   async function boot() {
     const a = await api('GET', '/api/accounts'); V.accounts = a.j.accounts || []; V.account = (V.accounts.find((x) => x.id === V.account) || V.accounts.find((x) => !['activcore-eu', 'catalogo-aht', 'sintetico-primera-llamada'].includes(x.id)) || V.accounts[0] || {}).id || null;
-    const s = await api('GET', '/api/ai/status'); V.ai = s.j; V.usage = null; if (V.role === 'admin') { const u = await api('GET', '/api/ai/usage'); V.usage = u.ok ? u.j : null; } renderSession(); await refreshAll();
+    const s = await api('GET', '/api/ai/status'); V.ai = s.j; V.usage = null; if (V.role === 'admin') { const u = await api('GET', '/api/ai/usage'); V.usage = u.ok ? u.j : null; } renderSession(); await loadCat13(); await refreshAll();
   }
   async function refreshAll() { if (!acct()) return renderAll(); await Promise.all([loadDossiers(), loadCw(), loadNews()]); renderAll(); }
   async function loadSynth() { V.synth = null; const a = (V.accounts || []).find((x) => x.id === 'sintetico-primera-llamada'); if (!a) return; const r = await api('GET', `/api/records?account=${a.id}&kind=dossier`); const d = (r.j.records || [])[0]; if (d) V.synth = { account: a.id, id: d.id, name: d.data.name, origin: d.data.origin }; }
@@ -52,12 +53,22 @@
   let NEWS = [];
   async function loadNews() { const r = await api('GET', `/api/news?account=${acct()}`); NEWS = r.ok ? r.j.news || [] : []; }
 
+  // ONBOARDING-013: cabecera simplificada. El selector técnico de cuenta ya NO está en el dashboard (salvo interfaz anterior ?shell=6): admin → «Administración → Usuarios»; no-admin con varias cuentas AUTORIZADAS → selector acotado; siempre, contexto activo no ambiguo.
+  const L6 = new URLSearchParams(location.search).get('shell') === '6';
+  function acctLabel(a) { return `${a.name} · ${a.legal_entity} · ${(a.marketplaces || []).join(',')}`; }
+  function acctOptions() { return V.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === V.account ? 'selected' : ''}>${esc(acctLabel(a))}</option>`).join(''); }
+  function acctHtml() {
+    const a = (V.accounts || []).find((x) => x.id === V.account), role = V.roleReal || V.role;
+    if (L6) return `<select id="acSel" title="Cuenta (titular legal y Seller Central)">${acctOptions()}</select>`;
+    if (role !== 'admin' && (V.accounts || []).length > 1) return `<label class="sessc">Cuenta autorizada <select id="acSel" aria-label="Cuenta autorizada" title="Solo cuentas a las que tienes acceso">${acctOptions()}</select></label>`;
+    return `<span class="sessc" id="acCtx" title="Contexto de cuenta activo">${a ? 'Cuenta: ' + esc(a.name) : 'Sin cuenta'}</span>`;
+  }
   function renderSession() {
     const el = $('#sess'); if (!el) return;
     if (!V.user) { el.innerHTML = '<button class="btn sm" id="lgOpen">Iniciar sesión</button>'; $('#lgOpen').onclick = () => loginForm(); return; }
-    el.innerHTML = `${(V.roleReal || V.role) === 'admin' ? `<button type="button" class="sessu sessbtn" id="sessAdmin" title="Administración de usuarios e invitaciones" aria-label="Administración de usuarios e invitaciones">${esc(V.user)} · ${esc(V.roleReal || V.role)} ⚙</button>` : `<span class="sessu">${esc(V.user)} · ${esc(V.roleReal || V.role)}</span>`}<select id="acSel" title="Cuenta (titular legal y Seller Central)">${V.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === V.account ? 'selected' : ''}>${esc(a.name)} · ${esc(a.legal_entity)} · ${esc(a.marketplaces.join(','))}</option>`).join('')}</select><button class="btn ghost sm" id="lgOut">Salir</button>`;
+    el.innerHTML = `${(V.roleReal || V.role) === 'admin' ? `<button type="button" class="sessu sessbtn" id="sessAdmin" title="Administración de usuarios e invitaciones" aria-label="Administración de usuarios e invitaciones">${esc(V.user)} · ${esc(V.roleReal || V.role)} ⚙</button>` : `<span class="sessu">${esc(V.user)} · ${esc(V.roleReal || V.role)}</span>`}${acctHtml()}<button class="btn ghost sm" id="lgOut">Salir</button>`;
     const sa = $('#sessAdmin'); if (sa) sa.onclick = () => { if (window.NAV6) window.NAV6.go('adm', 1); };   // ONBOARDING-011: el distintivo de administrador abre Administración → Usuarios
-    $('#acSel').onchange = async (e) => { V.account = e.target.value; V.dossierId = null; V.chat = []; await refreshAll(); };
+
     $('#lgOut').onclick = async () => {   // ONBOARDING-012: solo se abandona la app si el servidor confirmó el cierre (o la sesión ya no existía: 401); ante fallo de red/HTTP se avisa y la sesión sigue visible
       const lo = $('#lgOut'); lo.disabled = true; const r = await api('POST', '/api/logout', {}); lo.disabled = false;
       if (r.ok || r.status === 401) { Object.assign(V, { viewer: false, roleReal: null, user: null, role: null, csrf: null, account: null, dossiers: [], P: null, cw: null }); location.replace('/'); return; }
@@ -209,14 +220,38 @@
   }
 
   function renderAll() { renderDirector(); renderCoworkers(); renderNews(); renderPilot(); if ($('#tab-hist').classList.contains('on')) renderHist(); }
-  root.V03 = { V, api, renderHist, renderPilot, openCw, ask, loginForm, renderAll };
+  root.V03 = { V, api, loadCat13, acctHtml, renderHist, renderPilot, openCw, ask, loginForm, renderAll };
   /* Sesión caducada con la pantalla ya abierta y sin llamadas API del usuario: comprobación periódica y al volver a la pestaña. Sin respuesta de red no se concluye nada (no se expulsa por un fallo de conexión). */
   let vigilando = false;
+  /* 013: BLOQUEO VISUAL LOCAL ante pérdida persistente de validación. Tras LOCK_N comprobaciones consecutivas sin respuesta del servidor (fallo de red/5xx), la pantalla se cubre
+     con un aviso y los datos dejan de verse. NO se afirma que la sesión se haya cerrado en el servidor (no lo sabemos): solo se oculta lo visible en ESTE dispositivo.
+     Al recuperarse la conexión: sesión válida → se retira el bloqueo; sesión caducada → pantalla de acceso. Respuesta 401 → acceso inmediato (como antes). */
+  const LOCK_N = 3; let fallos = 0;
+  function bloqueoLocal(on) {
+    let el = document.getElementById('lockLocal');
+    if (!on) { if (el) el.remove(); document.body.classList.remove('lock-local'); return; }
+    if (el) return;
+    el = document.createElement('div'); el.id = 'lockLocal'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Pantalla bloqueada en este dispositivo');
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#050a14;color:#e8f4ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center';
+    el.innerHTML = '<h2 style="margin:0">Pantalla bloqueada en este dispositivo</h2><p style="max-width:34em;margin:0">No se puede comprobar tu sesión con el servidor desde hace varios minutos. Por prudencia se ocultan los datos aquí. <b>Esto no cierra tu sesión en el servidor</b>; se reanudará al recuperar la conexión.</p><button type="button" class="btn" id="lockRetry">Reintentar ahora</button>';
+    document.body.appendChild(el); document.body.classList.add('lock-local'); const b = document.getElementById('lockRetry'); if (b) b.onclick = () => comprobarSesion();
+  }
   async function comprobarSesion() {
     if (!V.user) return;
-    try { const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' }); let j = {}; try { j = await r.json(); } catch (e) { /* sin cuerpo */ } if (r.status === 401 || (r.ok && !j.user)) location.replace('/'); } catch (e) { /* sin red: no concluyente */ }
+    try {
+      const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' }); let j = {}; try { j = await r.json(); } catch (e) { /* sin cuerpo */ }
+      if (r.status === 401 || (r.ok && !j.user)) { bloqueoLocal(false); location.replace('/'); return; }
+      if (r.ok && j.user) { fallos = 0; bloqueoLocal(false); return; }
+      fallos++;   // 5xx u otra respuesta no concluyente
+    } catch (e) { fallos++; /* sin red: no se concluye que la sesión haya caducado */ }
+    if (fallos >= LOCK_N) bloqueoLocal(true);
   }
+  root.SESSION13 = { comprobar: comprobarSesion, estado: () => ({ fallos, bloqueado: !!document.getElementById('lockLocal'), LOCK_N }) };
   function vigilarSesion() { if (vigilando) return; vigilando = true; setInterval(comprobarSesion, 60000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') comprobarSesion(); }); window.addEventListener('focus', comprobarSesion); }
+  document.addEventListener('change', async (e) => {   // selector de cuenta (administración o selector acotado de no-admin): solo cuentas devueltas por el servidor según ACL
+    if (!e.target || e.target.id !== 'acSel') return; if (!(V.accounts || []).some((a) => a.id === e.target.value)) return;
+    V.account = e.target.value; V.dossierId = null; V.chat = []; await loadCat13(); await refreshAll(); renderSession(); if (root.DASH7) root.DASH7.render();
+  });
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });   // atrás/adelante tras cerrar sesión: nunca mostrar la copia en caché de la app
   document.addEventListener('DOMContentLoaded', async () => {
     $('#dirSynth') && ($('#dirSynth').onclick = () => { if (!V.synth) { V.chat.push({ text: 'El expediente SINTÉTICO no está disponible para tu usuario (solo el administrador lo ve).' }); return renderDirector(); } V.synthSel = true; renderDirector(); ask('resumen general'); });

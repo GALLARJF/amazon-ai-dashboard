@@ -17,7 +17,7 @@ INVITATION_ROLES = ("viewer", "analyst", "approver")   # nunca admin por invitac
 STATES = ("pendiente", "en_curso", "consumida", "revocada", "expirada", "bloqueada")
 DEFAULT_TTL_H = 72
 MAX_TTL_H = 24 * 14
-ENROLL_TTL = 15 * 60
+ENROLL_TTL = 30 * 60   # ONBOARDING-013: ventana de una sesión de alta (canje → activación); se renueva al fijar la contraseña. Su caducidad NO quema la invitación (ver _expire)
 MAX_CONFIRM_FAILURES = 5
 MAX_PASSWORD_SETS = 5   # intentos costosos (scrypt) por sesión de alta
 REAUTH_TTL = 5 * 60
@@ -141,6 +141,11 @@ class Identity:
     def _expire(self):
         t = self.clock()
         self.st.db.execute("UPDATE invitations SET state='expirada', closed_at=? WHERE state='pendiente' AND expires_at<=?", (t, t))
+        # ONBOARDING-013: un alta ABANDONADA (canjeada pero no completada) cuya sesión caduca vuelve a «pendiente» mientras la invitación siga en vigor: se borran la sesión,
+        # la contraseña y la semilla (nada reutilizable), se CONSERVAN los contadores acumulados (pw_sets, failures: el abandono no regala intentos) y el MISMO enlace permite reanudar.
+        # Solo si la invitación ya caducó pasa a «expirada». Un token consumido (activación) nunca se reutiliza.
+        self.st.db.execute("""UPDATE invitations SET state='pendiente', enroll_hash=NULL, enroll_expires=NULL, pw_salt=NULL, pw_hash=NULL, seed_ver=NULL, seed_nonce=NULL, seed_ct=NULL
+                              WHERE state='en_curso' AND enroll_expires<=? AND expires_at>?""", (t, t))
         self.st.db.execute("UPDATE invitations SET state='expirada', closed_at=? WHERE state='en_curso' AND enroll_expires<=?", (t, t))
         self._purge()
 
@@ -183,7 +188,7 @@ class Identity:
     def list_invitations(self):
         with self.lock, self.st.db:
             self._expire()
-            rows = self.st.db.execute("SELECT id,username,role,kind,state,created_by,created_at,expires_at FROM invitations ORDER BY id DESC LIMIT 200").fetchall()
+            rows = self.st.db.execute("SELECT id,username,role,kind,state,created_by,created_at,expires_at,enroll_expires,failures,pw_sets FROM invitations ORDER BY id DESC LIMIT 200").fetchall()
         return [dict(r) for r in rows]
 
     def revoke_invitation(self, admin, inv_id):
@@ -195,26 +200,52 @@ class Identity:
             self.st.audit(None, admin, "invitation.revoke", {"id": inv_id})
 
     # ---- alta pública (sin sesión) ------------------------------------------------------------------
-    def redeem(self, token):
-        """Canje atómico: pendiente→en_curso. Devuelve (token_de_alta, usuario, rol, tipo). Un segundo canje del mismo token falla siempre."""
+    REDEEM_MSG = {"consumida": "Esta invitación ya se usó: tu cuenta está activada. Entra desde la pantalla de acceso.", "expirada": "La invitación caducó. Pide al administrador que la reemita.",
+                  "revocada": "La invitación fue revocada. Pide al administrador una nueva.", "bloqueada": "La invitación se bloqueó por demasiados intentos. Pide al administrador que la reemita."}
+
+    def redeem2(self, token):
+        """Canje atómico. pendiente→en_curso, o REANUDACIÓN: una invitación en_curso (alta interrumpida, recarga, otro dispositivo) con el MISMO enlace rota la sesión de alta
+        (la anterior deja de valer), borra la contraseña y la semilla provisionales (hay que fijarlas de nuevo: no se re-muestra ningún secreto) y conserva los contadores.
+        Un enlace ya activado/revocado/bloqueado/caducado no se reutiliza y devuelve un motivo claro (solo a quien posee el enlace)."""
         if not isinstance(token, str) or not (20 <= len(token) <= 128): raise IdentityError("invitación no válida")
-        enroll = secrets.token_urlsafe(32); t = self.clock()
+        enroll = secrets.token_urlsafe(32); t = self.clock(); th = sha(token)
+        self.sweep()
         with self.lock, self.st.db:
             self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
-            cur = self.st.db.execute("UPDATE invitations SET state='en_curso', enroll_hash=?, enroll_expires=? WHERE token_hash=? AND state='pendiente' AND expires_at>?", (sha(enroll), t + ENROLL_TTL, sha(token), t))
+            pre = self.st.db.execute("SELECT state,pw_sets,failures FROM invitations WHERE token_hash=? AND expires_at>?", (th, t)).fetchone()
+            cur = self.st.db.execute("UPDATE invitations SET state='en_curso', enroll_hash=?, enroll_expires=?, pw_salt=NULL, pw_hash=NULL, seed_ver=NULL, seed_nonce=NULL, seed_ct=NULL "
+                                     "WHERE token_hash=? AND state IN ('pendiente','en_curso') AND expires_at>?", (sha(enroll), t + ENROLL_TTL, th, t))
             if cur.rowcount == 1:
-                r = self.st.db.execute("SELECT username,role,kind FROM invitations WHERE token_hash=?", (sha(token),)).fetchone()
-                self.st.audit(None, r["username"], "invitation.redeem", {"kind": r["kind"]})
+                r = self.st.db.execute("SELECT username,role,kind FROM invitations WHERE token_hash=?", (th,)).fetchone(); resumed = bool(pre and (pre["state"] == "en_curso" or pre["pw_sets"] or pre["failures"]))
+                self.st.audit(None, r["username"], "invitation.resume" if resumed else "invitation.redeem", {"kind": r["kind"]})
             else:
-                r = None; self.st.audit(None, "anonymous", "invitation.redeem_fail", {})
-        if r is None: raise IdentityError("invitación no válida")   # fuera del bloque: el rechazo queda auditado (commit) antes de lanzar
-        return enroll, r["username"], r["role"], r["kind"]
+                r = None; resumed = False; row = self.st.db.execute("SELECT state FROM invitations WHERE token_hash=?", (th,)).fetchone()
+                reason = (self.REDEEM_MSG.get(row["state"]) if row else None) or ("La invitación caducó. Pide al administrador que la reemita." if row else None)
+                self.st.audit(None, "anonymous", "invitation.redeem_fail", {})
+        if r is None: raise IdentityError(reason or "invitación no válida")   # fuera del bloque: el rechazo queda auditado (commit) antes de lanzar
+        return {"enroll": enroll, "username": r["username"], "role": r["role"], "kind": r["kind"], "resumed": resumed, "enroll_ttl": ENROLL_TTL}
+
+    def redeem(self, token):
+        d = self.redeem2(token); return d["enroll"], d["username"], d["role"], d["kind"]
+
+    def reissue(self, admin, inv_id):
+        """Reemisión por el administrador: cierra la invitación (si sigue abierta) y crea otra NUEVA para el mismo usuario/rol/cuentas. El token antiguo nunca se reutiliza.
+        No aplica a invitaciones ya activadas (consumida) ni a usuarios ya existentes."""
+        with self.lock, self.st.db:
+            self._expire()
+            r = self.st.db.execute("SELECT * FROM invitations WHERE id=?", (inv_id,)).fetchone()
+        if not r: raise IdentityError("invitación inexistente")
+        if r["state"] == "consumida": raise IdentityError("la invitación ya está activada: no hay nada que reemitir")
+        if r["state"] in ("pendiente", "en_curso"): self.revoke_invitation(admin, inv_id)
+        tok = self.invite(admin, r["username"], r["role"], json.loads(r["accounts"]), DEFAULT_TTL_H, r["kind"])
+        self.st.audit(None, admin, "invitation.reissue", {"from": inv_id, "username": r["username"]})
+        return tok
 
     def _enrolling(self, enroll):
         if not isinstance(enroll, str) or not (20 <= len(enroll) <= 128): raise IdentityError("sesión de alta no válida")
         # SOLO LECTURA: no escribe ni abre transacción (las caducidades se aplican en sweep(), con su propio commit)
         r = self.st.db.execute("SELECT * FROM invitations WHERE enroll_hash=? AND state='en_curso'", (sha(enroll),)).fetchone()
-        if not r or r["enroll_expires"] <= self.clock(): raise IdentityError("sesión de alta caducada; pide una invitación nueva")
+        if not r or r["enroll_expires"] <= self.clock(): raise IdentityError("sesión de alta caducada o sustituida por otro dispositivo; vuelve a abrir tu enlace de invitación")
         return r
 
     def set_password(self, enroll, password):
@@ -240,7 +271,7 @@ class Identity:
             self.st.db.execute("BEGIN IMMEDIATE") if not self.st.db.in_transaction else None
             r = self._enrolling(enroll)   # se revalida el estado en la misma transacción (revocación/caducidad concurrentes)
             ver, nonce, ct = self.keys.seal(user, secret.encode())
-            cur = self.st.db.execute("UPDATE invitations SET pw_salt=?,pw_hash=?,seed_ver=?,seed_nonce=?,seed_ct=? WHERE id=? AND state='en_curso'", (salt, digest, ver, nonce, ct, r["id"]))
+            cur = self.st.db.execute("UPDATE invitations SET pw_salt=?,pw_hash=?,seed_ver=?,seed_nonce=?,seed_ct=?,enroll_expires=? WHERE id=? AND state='en_curso'", (salt, digest, ver, nonce, ct, max(r["enroll_expires"] or 0, self.clock() + ENROLL_TTL), r["id"]))   # ventana completa para escanear el QR
             if cur.rowcount != 1: raise IdentityError("sesión de alta no válida")
         from urllib.parse import quote
         uri = "otpauth://totp/%s:%s?secret=%s&issuer=%s&period=30&digits=6" % (quote("AHT PRO"), quote(user), secret, quote("AHT PRO"))
