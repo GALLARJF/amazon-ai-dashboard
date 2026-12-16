@@ -82,6 +82,21 @@ jobs:
         run: |
           git status --porcelain
           test -z "$(git status --porcelain)" || { echo "ERROR: las pruebas generaron cambios en el árbol (capturas, resultados u otros). No deben confirmarse."; exit 1; }
+  e2e-navegador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3 (Node 24)
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0 (Node 24)
+        with: { python-version: "3.12" }
+      - name: "Dependencias (con red; solo este job). Playwright usa el Chrome del runner, sin descargar navegadores"
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci-hashes.txt
+          python -m pip install --only-binary=:all: playwright==1.66.0
+      - name: "E2E en Chrome real (ONBOARDING-011): acceso exclusivo, botón admin, alta viewer/approver sintéticos, QR"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/admin_e2e_011_test.py
+
   imagen-docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20

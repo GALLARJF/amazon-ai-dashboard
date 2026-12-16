@@ -18,6 +18,7 @@
       <p class="muted">Al cambiarla se cierran todas tus sesiones. Nadie (ni el administrador) puede ver ni recuperar tu contraseña.</p><div id="uMsg" role="status">${esc(note)}</div></article>`;
     if (role === 'admin') html += await adminHtml();
     box.innerHTML = html;
+    box.querySelectorAll('button,input,select').forEach((x) => x.classList.add('ro-ok'));   // ONBOARDING-011: en staging el guardián de solo lectura (ro.js) desactivaba «Crear invitación»/«Confirmar»; las rutas de identidad sí están permitidas en el servidor
   }
   async function adminHtml() {
     const [u, i, a] = await Promise.all([call('GET', '/api/admin/usuarios'), call('GET', '/api/admin/invitaciones'), call('GET', '/api/admin/auditoria')]);

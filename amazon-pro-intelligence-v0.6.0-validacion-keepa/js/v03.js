@@ -55,7 +55,8 @@
   function renderSession() {
     const el = $('#sess'); if (!el) return;
     if (!V.user) { el.innerHTML = '<button class="btn sm" id="lgOpen">Iniciar sesión</button>'; $('#lgOpen').onclick = () => loginForm(); return; }
-    el.innerHTML = `<span class="sessu">${esc(V.user)} · ${esc(V.roleReal || V.role)}</span><select id="acSel" title="Cuenta (titular legal y Seller Central)">${V.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === V.account ? 'selected' : ''}>${esc(a.name)} · ${esc(a.legal_entity)} · ${esc(a.marketplaces.join(','))}</option>`).join('')}</select><button class="btn ghost sm" id="lgOut">Salir</button>`;
+    el.innerHTML = `${(V.roleReal || V.role) === 'admin' ? `<button type="button" class="sessu sessbtn" id="sessAdmin" title="Administración de usuarios e invitaciones" aria-label="Administración de usuarios e invitaciones">${esc(V.user)} · ${esc(V.roleReal || V.role)} ⚙</button>` : `<span class="sessu">${esc(V.user)} · ${esc(V.roleReal || V.role)}</span>`}<select id="acSel" title="Cuenta (titular legal y Seller Central)">${V.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === V.account ? 'selected' : ''}>${esc(a.name)} · ${esc(a.legal_entity)} · ${esc(a.marketplaces.join(','))}</option>`).join('')}</select><button class="btn ghost sm" id="lgOut">Salir</button>`;
+    const sa = $('#sessAdmin'); if (sa) sa.onclick = () => { if (window.NAV6) window.NAV6.go('adm', 1); };   // ONBOARDING-011: el distintivo de administrador abre Administración → Usuarios
     $('#acSel').onchange = async (e) => { V.account = e.target.value; V.dossierId = null; V.chat = []; await refreshAll(); };
     $('#lgOut').onclick = async () => { await api('POST', '/api/logout', {}); Object.assign(V, { viewer: false, roleReal: null, user: null, role: null, csrf: null, account: null, dossiers: [], P: null, cw: null }); location.replace('/'); };
   }
