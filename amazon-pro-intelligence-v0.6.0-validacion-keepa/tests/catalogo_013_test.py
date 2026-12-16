@@ -72,6 +72,10 @@ try:
     check("013 reemitir (admin con reautenticación): enlace NUEVO distinto", s == 200 and t_new and t_new != t0, (s, b[:120]))
     check("013 el enlace antiguo ya no canjea; el nuevo sí", rq(port, "POST", "/api/alta/canjear", {"token": t0})[0] == 400 and rq(port, "POST", "/api/alta/canjear", {"token": t_new})[0] == 200)
     check("013 reemitir sobre un id inexistente → 400", rq(port, "POST", "/api/admin/invitacion/reemitir", {"id": 99999}, ck, cs)[0] == 400)
+    s_, h_, b_ = rq(port, "GET", "/api/v13/catalogo?account=" + A1, ck=ck); check("013 el catálogo se sirve con Cache-Control: no-store", "no-store" in h_.get("cache-control", ""), h_.get("cache-control"))
+    check("013 reemitir SIN token CSRF → denegado", rq(port, "POST", "/api/admin/invitacion/reemitir", {"id": iid}, ck, None)[0] in (400, 403))
+    s_, h_, b_ = rq(port, "GET", "/api/admin/auditoria", ck=ck); aud = b_.decode()
+    check("013 auditoría de invitación/reemisión SIN secretos (ni tokens, ni contraseñas, ni semillas)", "invitation.reissue" in aud and t0 not in aud and t_new not in aud and not any(x in aud for x in PW.values()), aud[:200])
     # contexto del Director IA: lista blanca
     sys.path.insert(0, ROOT); import importlib; S = importlib.import_module("server"); v = S.validate_dash_context
     base = {"line": "cosm", "sub": "all", "region": "eu", "country": "ES", "period": "mes"}

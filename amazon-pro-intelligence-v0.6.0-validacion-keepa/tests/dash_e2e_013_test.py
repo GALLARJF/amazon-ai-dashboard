@@ -112,6 +112,57 @@ try:
         check("E enlace ya activado: no se reutiliza y el mensaje lo explica", "activada" in q3.locator("#msg").inner_text() and q3.locator("#s1").is_hidden(), q3.locator("#msg").inner_text())
         pg.reload(); pg.wait_for_selector("#sessAdmin", timeout=15000); pg.click("#sessAdmin"); pg.wait_for_selector("#usuariosRoot table", timeout=15000)
         check("E el panel muestra el estado «activada» de la invitación", "activada" in pg.locator("#usuariosRoot").inner_text())
+        # ===== F. ROLES EN LA INTERFAZ (viewer con 2 cuentas, approver con 1) =====
+        pg.fill("#iUser", "x") if False else None
+        csrf = pg.evaluate("window.V03.V.csrf"); apiad = ctx.request
+        def invitar(u, rol, cuentas):
+            r = apiad.post(B + "/api/admin/invitar", data={"username": u, "role": rol, "accounts": cuentas}, headers={"X-CSRF-Token": csrf}); return r.json()["enlace"].split("#", 1)[1]
+        def alta_http(tok, pw):
+            rq_ = br.new_context().request; en = rq_.post(B + "/api/alta/canjear", data={"token": tok}).json()["enroll"]; sc = rq_.post(B + "/api/alta/contrasena", data={"enroll": en, "password": pw}).json()["clave_manual"]
+            ok_ = False
+            for d in (0, 1, -1, 2):
+                if rq_.post(B + "/api/alta/confirmar", data={"enroll": en, "code": codigo(sc, d)}).ok: ok_ = True; break
+            return ok_, sc
+        usuarios = {"viewer_f": ("viewer", ["activcore-eu", "phivital-pendiente"], "Visor-Sintetica-4kL!x"), "approver_f": ("approver", ["activcore-eu"], "Aprob-Sintetica-9wE!x")}; secs = {}
+        for u, (rol, cuentas, pw_) in usuarios.items():
+            ok_, secs[u] = alta_http(invitar(u, rol, cuentas), pw_); check("F alta sintética de %s (%s)" % (u, rol), ok_)
+        def entrar(u, vp):
+            c = br.new_context(viewport=vp); q = c.new_page(); q.goto(B + "/"); q.fill("#u", u); q.fill("#p", usuarios[u][2])
+            for ronda in range(2):  # el TOTP no se reutiliza en la misma ventana: si falla, se espera la siguiente
+                for d in (1, 2, 3, 0, -1):
+                    q.fill("#o", codigo(secs[u], d)); q.click("#go")
+                    try: q.wait_for_selector("#kg7 .v7", timeout=6000); return c, q
+                    except Exception: q.wait_for_timeout(300)
+                q.wait_for_timeout(31000)
+            return c, q
+        cv, qv = entrar("viewer_f", {"width": 1280, "height": 900})
+        check("F viewer: ve el dashboard con filtros operativos y SIN botón de administración", qv.locator("#kg7 .v7").count() >= 4 and qv.locator("#sessAdmin").count() == 0 and qv.locator("#f7Line").is_enabled())
+        qv.select_option("#f7Line", "home"); qv.wait_for_timeout(200); check("F viewer: el filtro cambia las cifras (solo lectura no impide filtrar)", num(qv.locator("#kg7 [data-k='neto'] .v7").inner_text()) < base_net)
+        opts_acc = qv.locator("#acSel option").all_inner_texts() if qv.locator("#acSel").count() else []
+        check("F viewer con 2 cuentas: selector ACOTADO y etiquetado («Cuenta autorizada») con solo sus cuentas", qv.locator("#acSel").count() == 1 and "Cuenta autorizada" in qv.locator("#sess").inner_text() and len(opts_acc) == 2, opts_acc)
+        rr_ = qv.request.get(B + "/api/v13/catalogo?account=catalogo-aht"); check("F viewer: el catálogo de una cuenta que NO tiene → 403", rr_.status == 403)
+        rr_ = qv.request.get(B + "/api/admin/usuarios"); check("F viewer: administración → 403 en el servidor", rr_.status in (401, 403))
+        cv.close()
+        ca, qa = entrar("approver_f", {"width": 390, "height": 800})
+        check("F approver (1 cuenta, móvil): chip de contexto sin selector y sin botón admin", qa.locator("#acSel").count() == 0 and qa.locator("#acCtx").count() == 1 and qa.locator("#sessAdmin").count() == 0)
+        # ===== G. BLOQUEO VISUAL LOCAL ante pérdida persistente de validación (sin afirmar cierre remoto) =====
+        st0 = qa.evaluate("window.SESSION13.estado()"); check("G estado inicial: sin fallos ni bloqueo", st0["fallos"] == 0 and not st0["bloqueado"])
+        ca.set_offline(True)
+        for i in range(2): qa.evaluate("window.SESSION13.comprobar()")
+        st1 = qa.evaluate("window.SESSION13.estado()"); check("G 2 fallos de red NO bloquean (no se concluye nada por un fallo puntual)", st1["fallos"] == 2 and not st1["bloqueado"] and qa.locator("#kg7 .v7").first.is_visible())
+        qa.evaluate("window.SESSION13.comprobar()"); qa.wait_for_selector("#lockLocal", timeout=5000)
+        txt = qa.locator("#lockLocal").inner_text()
+        check("G tras 3 fallos consecutivos: bloqueo VISUAL local que cubre la pantalla", qa.locator("#lockLocal").is_visible() and qa.evaluate("(()=>{const r=document.getElementById('lockLocal').getBoundingClientRect();return r.width>=innerWidth-1&&r.height>=innerHeight-1})()"))
+        check("G el aviso NO afirma que la sesión se haya cerrado en el servidor (lo desmiente) y ofrece reintentar", "no cierra tu sesión en el servidor" in txt.lower() and "reintentar" in txt.lower() and "sesión cerrada" not in txt.lower(), txt)
+        ca.set_offline(False); qa.click("#lockRetry"); qa.wait_for_selector("#lockLocal", state="detached", timeout=8000)
+        check("G al volver la conexión con sesión válida el bloqueo se retira y la sesión sigue activa", qa.locator("#kg7 .v7").first.is_visible() and qa.evaluate("window.SESSION13.estado()")["fallos"] == 0)
+        # sesión realmente caducada en el servidor + bloqueo: al recuperar → acceso
+        ca.set_offline(True)
+        for i in range(3): qa.evaluate("window.SESSION13.comprobar()")
+        qa.wait_for_selector("#lockLocal", timeout=5000); ca.set_offline(False)
+        ca.clear_cookies(); qa.click("#lockRetry"); qa.wait_for_selector("#lg", timeout=10000)
+        check("G con la sesión caducada/ausente al recuperar la red: pantalla de acceso (no datos)", qa.locator("#lg").is_visible() and qa.locator("#kg7").count() == 0)
+        ca.close()
         check("E sin errores de JavaScript en toda la sesión", not errores, errores[:2])
         br.close()
 finally:

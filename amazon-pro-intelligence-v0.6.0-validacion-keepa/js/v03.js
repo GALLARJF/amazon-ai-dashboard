@@ -60,8 +60,8 @@
   function acctHtml() {
     const a = (V.accounts || []).find((x) => x.id === V.account), role = V.roleReal || V.role;
     if (L6) return `<select id="acSel" title="Cuenta (titular legal y Seller Central)">${acctOptions()}</select>`;
-    if (role !== 'admin' && (V.accounts || []).length > 1) return `<label class="sessu">Cuenta autorizada <select id="acSel" aria-label="Cuenta autorizada" title="Solo cuentas a las que tienes acceso">${acctOptions()}</select></label>`;
-    return `<span class="sessu" id="acCtx" title="Contexto de cuenta activo">${a ? 'Cuenta: ' + esc(a.name) : 'Sin cuenta'}</span>`;
+    if (role !== 'admin' && (V.accounts || []).length > 1) return `<label class="sessc">Cuenta autorizada <select id="acSel" aria-label="Cuenta autorizada" title="Solo cuentas a las que tienes acceso">${acctOptions()}</select></label>`;
+    return `<span class="sessc" id="acCtx" title="Contexto de cuenta activo">${a ? 'Cuenta: ' + esc(a.name) : 'Sin cuenta'}</span>`;
   }
   function renderSession() {
     const el = $('#sess'); if (!el) return;
@@ -223,10 +223,30 @@
   root.V03 = { V, api, loadCat13, acctHtml, renderHist, renderPilot, openCw, ask, loginForm, renderAll };
   /* Sesión caducada con la pantalla ya abierta y sin llamadas API del usuario: comprobación periódica y al volver a la pestaña. Sin respuesta de red no se concluye nada (no se expulsa por un fallo de conexión). */
   let vigilando = false;
+  /* 013: BLOQUEO VISUAL LOCAL ante pérdida persistente de validación. Tras LOCK_N comprobaciones consecutivas sin respuesta del servidor (fallo de red/5xx), la pantalla se cubre
+     con un aviso y los datos dejan de verse. NO se afirma que la sesión se haya cerrado en el servidor (no lo sabemos): solo se oculta lo visible en ESTE dispositivo.
+     Al recuperarse la conexión: sesión válida → se retira el bloqueo; sesión caducada → pantalla de acceso. Respuesta 401 → acceso inmediato (como antes). */
+  const LOCK_N = 3; let fallos = 0;
+  function bloqueoLocal(on) {
+    let el = document.getElementById('lockLocal');
+    if (!on) { if (el) el.remove(); document.body.classList.remove('lock-local'); return; }
+    if (el) return;
+    el = document.createElement('div'); el.id = 'lockLocal'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Pantalla bloqueada en este dispositivo');
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#050a14;color:#e8f4ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center';
+    el.innerHTML = '<h2 style="margin:0">Pantalla bloqueada en este dispositivo</h2><p style="max-width:34em;margin:0">No se puede comprobar tu sesión con el servidor desde hace varios minutos. Por prudencia se ocultan los datos aquí. <b>Esto no cierra tu sesión en el servidor</b>; se reanudará al recuperar la conexión.</p><button type="button" class="btn" id="lockRetry">Reintentar ahora</button>';
+    document.body.appendChild(el); document.body.classList.add('lock-local'); const b = document.getElementById('lockRetry'); if (b) b.onclick = () => comprobarSesion();
+  }
   async function comprobarSesion() {
     if (!V.user) return;
-    try { const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' }); let j = {}; try { j = await r.json(); } catch (e) { /* sin cuerpo */ } if (r.status === 401 || (r.ok && !j.user)) location.replace('/'); } catch (e) { /* sin red: no concluyente */ }
+    try {
+      const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' }); let j = {}; try { j = await r.json(); } catch (e) { /* sin cuerpo */ }
+      if (r.status === 401 || (r.ok && !j.user)) { bloqueoLocal(false); location.replace('/'); return; }
+      if (r.ok && j.user) { fallos = 0; bloqueoLocal(false); return; }
+      fallos++;   // 5xx u otra respuesta no concluyente
+    } catch (e) { fallos++; /* sin red: no se concluye que la sesión haya caducado */ }
+    if (fallos >= LOCK_N) bloqueoLocal(true);
   }
+  root.SESSION13 = { comprobar: comprobarSesion, estado: () => ({ fallos, bloqueado: !!document.getElementById('lockLocal'), LOCK_N }) };
   function vigilarSesion() { if (vigilando) return; vigilando = true; setInterval(comprobarSesion, 60000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') comprobarSesion(); }); window.addEventListener('focus', comprobarSesion); }
   document.addEventListener('change', async (e) => {   // selector de cuenta (administración o selector acotado de no-admin): solo cuentas devueltas por el servidor según ACL
     if (!e.target || e.target.id !== 'acSel') return; if (!(V.accounts || []).some((a) => a.id === e.target.value)) return;

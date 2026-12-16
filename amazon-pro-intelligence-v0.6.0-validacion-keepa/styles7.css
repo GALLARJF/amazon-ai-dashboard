@@ -84,3 +84,4 @@ body.dash7on .ro-badge{display:none}
 @media (max-width:1100px){.grid7{grid-template-columns:minmax(0,1fr)}.grid7>*{min-width:0}}
 @media (max-width:560px){.kh7{flex-wrap:wrap;min-width:0}.dl7{white-space:normal;font-size:11px}}
 @media (max-width:560px){.mid7,.kg7,.k7,.dn7,.lg7{min-width:0;max-width:100%}.lg7 li{grid-template-columns:20px minmax(0,1fr) auto auto;font-size:13px;gap:6px}.k7 .v7{overflow-wrap:anywhere}.c7ctx,#acCtx{max-width:100%}}
+.h7sess .sessc{background:var(--c7);border:1.5px solid var(--gr7);border-radius:10px;padding:8px 14px;font-weight:700;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

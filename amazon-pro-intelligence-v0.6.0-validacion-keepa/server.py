@@ -49,6 +49,8 @@ if "amazon-pro-intelligence-staging-7cna.onrender.com" in (
     PUBLIC_HOST, os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
 ) and not STAGING:
     sys.exit("Este servicio requiere AMAZON_PRO_STAGING=1.")
+if os.environ.get("AMAZON_PRO_SIMULATION") not in (None, ""):   # 013: el modo SIMULACIÓN es del laboratorio (CLI/tests), NUNCA un servicio con sesiones: este servidor se niega a arrancar
+    sys.exit("AMAZON_PRO_SIMULATION está definida: el modo simulación no es compatible con el servicio web (usa «python -m backend.simlab»).")
 if STAGING:
     forbidden = staging_guard()
     if forbidden:
