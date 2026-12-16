@@ -109,7 +109,7 @@ try:
     js = open(os.path.join(ROOT, "js", "alta.js")).read()
     check("C2 alta.js borra el token de la URL (replaceState) ANTES de enviarlo y lo manda en el cuerpo POST", js.index("replaceState") < js.index("/api/alta/canjear") and "localStorage" not in js and "sessionStorage" not in js and "document.cookie" not in js)
     html = open(os.path.join(ROOT, "alta.html")).read()
-    check("C3 la página no carga recursos externos (sin http(s):// salvo rutas propias)", "http://" not in html and "https://" not in html and "<script src=\"/js/alta.js\">" in html)
+    check("C3 la página no carga recursos externos (sin http(s):// salvo rutas propias)", "http://" not in html and not [u for u in __import__("re").findall(r"(?:src|href|action)=\"(https://[^\"]+)", html) if not u.startswith(("https://play.google.com/", "https://apps.apple.com/", "https://www.microsoft.com/security/"))] and not __import__("re").search(r"<(?:script|link|img|iframe|form)[^>]+(?:src|href|action)=\"https?://", html) and "<script src=\"/js/alta.js\">" in html)   # 010: solo enlaces <a> de navegación a tiendas oficiales; ningún recurso externo cargado
     libre(); s, h, b = rq(app, "POST", "/api/alta/canjear", {"token": "x" * 43}); check("C4 token inexistente: 400 uniforme sin detalle", s == 400 and b == {"error": "invitación no válida"})
     libre(); s, h, c = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana})
     check("C5 canje válido: devuelve sesión de alta, usuario y rol (sin token de invitación)", s == 200 and c["username"] == "ana_t" and c["role"] == "viewer" and tok_ana not in json.dumps(c) and "no-store" in h["cache-control"])

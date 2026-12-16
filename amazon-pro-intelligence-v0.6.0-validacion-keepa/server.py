@@ -262,6 +262,7 @@ def parse_competitors_csv(text):
 
 # ---- HTTP ----------------------------------------------------------------------------------------
 STATIC_OK = re.compile(r"^/(js/[a-z0-9_\-]+\.js)$")
+JS_PUBLICOS = frozenset({"js/acceso.js", "js/alta.js"})   # ONBOARDING-010: únicos scripts servidos sin sesión (formularios; sin datos)
 PAGINAS = {"/alta": "alta.html"}   # ONBOARDING-004: página pública de alta (sin datos; el token viaja en el fragmento #, nunca en la ruta)
 # Perfil ejecutivo (VIEWER): lista CERRADA de lecturas; cualquier otra ruta se deniega por el servidor (no se usa el rol administrador efectivo)
 VIEWER_GET = frozenset({"/api/me", "/api/accounts", "/api/ai/status", "/api/amazon/ops", "/api/catalog", "/api/discovery/last", "/api/news", "/api/status",
@@ -401,7 +402,7 @@ class H(BaseHTTPRequestHandler):
                 uri, secret = ident.set_password(enroll, b.get("password"))
                 try: svg = ID.qr_svg(uri)
                 except Exception: raise ID.IdentityError("no se pudo generar el QR en el servidor")   # fail-closed: nunca se recurre a un servicio externo
-                return self._json({"qr_svg": svg, "clave_manual": secret})
+                return self._json({"qr_svg": svg, "clave_manual": secret, "otpauth_uri": uri})   # uri: solo para "abrir en esta app" en el mismo móvil; misma sensibilidad que la clave manual; nunca por correo
             user, role = ident.confirm(enroll, b.get("code"))
             return self._json({"ok": True, "username": user, "role": role})
         finally:
@@ -514,6 +515,8 @@ class H(BaseHTTPRequestHandler):
             f = PAGINAS[path]
         elif path in ("/", "/index.html"):
             f = "index.html"
+            if CLOUD and not APP["store"].session(self._token()):   # ONBOARDING-010: sin sesión válida SOLO la pantalla de acceso (ni dashboard, ni navegación, ni datos sintéticos)
+                f = "acceso.html"
         elif path in ("/styles.css", "/styles7.css"):
             f = path[1:]
         elif path in ICONOS:
@@ -521,11 +524,13 @@ class H(BaseHTTPRequestHandler):
         else:
             m = STATIC_OK.match(path)
             f = m.group(1) if m else None
+            if f and CLOUD and f not in JS_PUBLICOS and not APP["store"].session(self._token()):   # los scripts de la aplicación contienen datos de demostración: solo con sesión
+                return self._json({"error": "sesión requerida"}, 401)
         if not f or not os.path.isfile(os.path.join(ROOT, f)):
             return self._json({"error": "no encontrado"}, 404)
         with open(os.path.join(ROOT, f), "rb") as fh:
             body = fh.read()
-        if STAGING and f == "index.html":   # etiqueta permanente, incrustada en el HTML (visible incluso antes de iniciar sesión)
+        if STAGING and f in ("index.html", "acceso.html"):   # etiqueta permanente, incrustada en el HTML (visible incluso antes de iniciar sesión)
             body = body.replace(b"<!--ENV-BANNER-->", ('<div id="envBanner" class="envbanner" role="status">' + STAGING_LABEL + '</div>').encode()).replace(b"<body>", b'<body class="staging">', 1)
         self._send(200, body, TYPES[os.path.splitext(f)[1]])
 

@@ -10,7 +10,7 @@
   async function api(method, path, body) {
     if ((V.viewer || V.ro) && method !== 'GET' && path !== '/api/login' && path !== '/api/logout') return { ok: false, status: 403, j: { error: 'Solo lectura: este entorno (staging) o rol no puede modificar ni ejecutar nada' } };
     const h = {}; if (body !== undefined) h['Content-Type'] = 'application/json'; if (method === 'POST' && V.csrf) h['X-CSRF-Token'] = V.csrf;
-    try { const r = await fetch(path, { method, headers: h, credentials: 'same-origin', body: body !== undefined ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch (e) { /* sin cuerpo */ } return { ok: r.ok, status: r.status, j: j || {} }; }
+    try { const r = await fetch(path, { method, headers: h, credentials: 'same-origin', body: body !== undefined ? JSON.stringify(body) : undefined }); if (r.status === 401 && V.user && path !== '/api/login') { location.replace('/'); } let j = null; try { j = await r.json(); } catch (e) { /* sin cuerpo */ } return { ok: r.ok, status: r.status, j: j || {} }; }
     catch (e) { return { ok: false, status: 0, j: { error: 'servidor no disponible' } }; }
   }
   const acct = () => V.account;
@@ -57,7 +57,7 @@
     if (!V.user) { el.innerHTML = '<button class="btn sm" id="lgOpen">Iniciar sesión</button>'; $('#lgOpen').onclick = () => loginForm(); return; }
     el.innerHTML = `<span class="sessu">${esc(V.user)} · ${esc(V.roleReal || V.role)}</span><select id="acSel" title="Cuenta (titular legal y Seller Central)">${V.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === V.account ? 'selected' : ''}>${esc(a.name)} · ${esc(a.legal_entity)} · ${esc(a.marketplaces.join(','))}</option>`).join('')}</select><button class="btn ghost sm" id="lgOut">Salir</button>`;
     $('#acSel').onchange = async (e) => { V.account = e.target.value; V.dossierId = null; V.chat = []; await refreshAll(); };
-    $('#lgOut').onclick = async () => { await api('POST', '/api/logout', {}); Object.assign(V, { viewer: false, roleReal: null, user: null, role: null, csrf: null, account: null, dossiers: [], P: null, cw: null }); renderSession(); renderAll(); };
+    $('#lgOut').onclick = async () => { await api('POST', '/api/logout', {}); Object.assign(V, { viewer: false, roleReal: null, user: null, role: null, csrf: null, account: null, dossiers: [], P: null, cw: null }); location.replace('/'); };
   }
 
   /* ---------- Director ---------- */
@@ -204,6 +204,7 @@
 
   function renderAll() { renderDirector(); renderCoworkers(); renderNews(); renderPilot(); if ($('#tab-hist').classList.contains('on')) renderHist(); }
   root.V03 = { V, api, renderHist, renderPilot, openCw, ask, loginForm, renderAll };
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });   // atrás/adelante tras cerrar sesión: nunca mostrar la copia en caché de la app
   document.addEventListener('DOMContentLoaded', async () => {
     $('#dirSynth') && ($('#dirSynth').onclick = () => { if (!V.synth) { V.chat.push({ text: 'El expediente SINTÉTICO no está disponible para tu usuario (solo el administrador lo ve).' }); return renderDirector(); } V.synthSel = true; renderDirector(); ask('resumen general'); });
     $('#dirDossier').onchange = (e) => { if (e.target.value === '__synth__') { V.synthSel = true; renderDirector(); return; } V.synthSel = false; V.dossierId = e.target.value || null; const d = V.dossiers.find((x) => x.id === V.dossierId); V.P = d ? d.data.dossier : null; V.origin = d ? d.data.origin : null; V.ev = null; renderAll(); };
