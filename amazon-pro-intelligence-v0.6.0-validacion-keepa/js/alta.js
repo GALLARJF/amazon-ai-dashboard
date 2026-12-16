@@ -19,6 +19,7 @@
     const r = await post('/api/alta/canjear', { token: tok }); tok = null;
     if (!r.ok) { show(-1); msg(r.j.error || 'Invitación no válida o caducada. Pide una nueva.'); return; }
     enroll = r.j.enroll; $('who').textContent = r.j.username; show(1);
+    if (r.j.resumed) { const n = $('resume'); if (n) n.hidden = false; }   // 013: alta retomada con el mismo enlace; hay que volver a elegir contraseña y escanear un QR nuevo
   }
   $('b1').onclick = async () => {
     msg('');

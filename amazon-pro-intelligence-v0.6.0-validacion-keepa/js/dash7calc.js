@@ -27,17 +27,50 @@
     raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => { if (rest > 0) { fl[i]++; rest--; } });
     return fl;
   }
+  // ONBOARDING-013 · Producto bajo División. Catálogo DEMO GENERADO desde las divisiones (id estable demo-<división>-<n>); no hay SKU reales ni futuros codificados.
+  // En modo real el catálogo llega del servidor (/api/v13/catalogo, autorizado por cuenta/rol) y el dashboard solo lo usa para validar filtros; sin fuente → «Sin datos».
+  const PW_DEMO = [0.5, 0.3, 0.2];
+  const PRODUCTS = LINES.flatMap((ln) => PW_DEMO.map((w, i) => ({ id: 'demo-' + ln.id + '-' + (i + 1), line: ln.id, l: ln.l + ' · Producto DEMO ' + (i + 1), w })));
+  const productsOf = (line) => PRODUCTS.filter((p) => !line || line === 'all' || p.line === line);
+  // Ventana de datos DEMO: 365 días hasta HOY_DEMO (reloj controlable para pruebas); fuera de la ventana → «Sin datos», no ceros.
+  let HOY = '2026-12-16'; const WIN = 365, DAY = 86400000;
+  const iso2n = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(Date.parse(d + 'T00:00:00Z')) ? Math.floor(Date.parse(d + 'T00:00:00Z') / DAY) : null);
+  const n2iso = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+  function setToday(d) { if (iso2n(d) == null) throw new Error('fecha inválida'); HOY = d; }
+  function windowDays() { const e = iso2n(HOY); return { from: n2iso(e - WIN + 1), to: HOY }; }
+  /* Rango personalizado: {from,to,gran:'dia'|'semana'|'mes'}. Devuelve {ok,days,from,to,overlap,error}. IVA: el modelo DEMO usa un único tipo (bruto/neto = 1,21) en todos los países; moneda: todo en EUR (sin conversión; el País solo reparte). */
+  function range(f) {
+    if (f.period !== 'custom') return null;
+    const a = iso2n(f.from), b = iso2n(f.to), w = iso2n(HOY);
+    if (a == null || b == null) return { ok: false, error: 'Fechas no válidas' };
+    if (a > b) return { ok: false, error: 'La fecha inicial es posterior a la final' };
+    if (b - a + 1 > 366) return { ok: false, error: 'El rango máximo es 366 días' };
+    const lo = Math.max(a, w - WIN + 1), hi = Math.min(b, w), ov = Math.max(0, hi - lo + 1);
+    return { ok: true, days: b - a + 1, from: n2iso(a), to: n2iso(b), a, b, lo, hi, overlap: ov };
+  }
+  function buckets(r, gran) {   // cubos del rango (días solapados con la ventana), con el nº de días de cada uno
+    const out = []; if (!r || !r.ok || !r.overlap) return out; let i = r.lo;
+    while (i <= r.hi) {
+      let j = i; if (gran === 'semana') { const dow = (new Date(i * DAY).getUTCDay() + 6) % 7; j = Math.min(r.hi, i + (6 - dow)); } else if (gran === 'mes') { const d = new Date(i * DAY); j = Math.min(r.hi, Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / DAY) - 1); }
+      out.push({ from: n2iso(i), to: n2iso(j), days: j - i + 1 }); i = j + 1;
+    }
+    return out;
+  }
   let CACHE = null;
   function rows() {
     if (CACHE) return CACHE;
     const lv = leaves(), R = lv.map((x) => ({ ...x }));
     MET.forEach((m) => { const ws = lv.map((x) => x.w * (1 + VAR[m] * (((x.li * 7 + x.ci * 3) % 5) - 2) / 2)); alloc(BASE[m], ws).forEach((v, i) => { R[i][m] = v; }); });
-    return (CACHE = R);
+    const out = [];   // cada hoja se reparte entre los productos de su división con mayor resto: la suma por hoja (y el total BASE) NO cambia
+    R.forEach((r) => { const ps = productsOf(r.line), parts = {}; MET.forEach((m) => { parts[m] = alloc(r[m], ps.map((p) => p.w)); }); ps.forEach((p, k) => { const o = { ...r, prod: p.id }; MET.forEach((m) => { o[m] = parts[m][k]; }); out.push(o); }); });
+    return (CACHE = out);
   }
-  function filter(f) { return rows().filter((r) => (!f.line || f.line === 'all' || r.line === f.line) && (!f.sub || f.sub === 'all' || r.sub === f.sub) && (!f.region || f.region === 'all' || r.region === f.region) && (!f.country || f.country === 'all' || r.country === f.country)); }
+  function filter(f) { return rows().filter((r) => (!f.line || f.line === 'all' || r.line === f.line) && (!f.sub || f.sub === 'all' || r.sub === f.sub) && (!f.region || f.region === 'all' || r.region === f.region) && (!f.country || f.country === 'all' || r.country === f.country) && (!f.product || f.product === 'all' || r.prod === f.product)); }
   const eur = (c) => Math.round(c) / 100;
   function compute(f) {
-    const per = PERIODS.find((p) => p.id === (f.period || 'mes')) || PERIODS[2], t = {}, rs = filter(f);
+    const rg = range(f), per = rg ? { f: rg.ok ? rg.overlap / 30 : 0 } : (PERIODS.find((p) => p.id === (f.period || 'mes')) || PERIODS[2]), t = {}, rs = filter(f);
+    if (rg && !rg.ok) return { empty: true, error: rg.error, bruto: null, neto: null, uds: null, ads: null, fab: null, com: null, log: null, contrib: null, contribPct: null, rows: 0, donut: [], loss: false };
+    if (rg && !rg.overlap) return { empty: true, error: 'El rango no tiene datos (fuera de la ventana de ' + windowDays().from + ' a ' + windowDays().to + ')', bruto: null, neto: null, uds: null, ads: null, fab: null, com: null, log: null, contrib: null, contribPct: null, rows: 0, donut: [], loss: false };
     if (!rs.length) return { empty: true, bruto: null, neto: null, uds: null, ads: null, fab: null, com: null, log: null, contrib: null, contribPct: null, rows: 0, donut: [], loss: false };   // selección vacía = «sin datos», nunca ceros
     MET.forEach((m) => { t[m] = rs.reduce((a, r) => a + r[m], 0); });
     const k = (m) => (m === 'uds' ? Math.round(t[m] * per.f) : Math.round(t[m] * per.f));
@@ -53,6 +86,13 @@
   const SHAPE = { bruto: [.82, .86, .9, .95, .93, 1, 1.04, 1.08, 1.05, 1.12, 1.15, 1.2], neto: [.9, .88, .95, 1, 1.02, .98, 1.05, 1.07, 1.1, 1.06, 1.12, 1.16], uds: [.7, .74, .74, .82, .86, .9, .9, .95, 1.0, 1.02, 1.08, 1.12],
     ads: [.7, .8, .95, 1.1, 1.2, 1.15, 1.05, 1.1, .95, 1.0, .9, 1.05], contrib: [.6, .72, .8, .95, 1.02, 1.1, 1.0, 1.08, 1.15, 1.12, 1.2, 1.26], pct: [.9, .94, .96, 1.0, 1.03, 1.0, 1.04, 1.02, 1.05, 1.06, 1.03, 1.08] };
   function series(f, m) { const c = compute(f); if (c.empty) return null; const base = m === 'pct' ? c.contribPct : c[m]; if (base == null) return null; return SHAPE[m].map((k) => Math.round(base * k * 100) / 100); }
-  const api = { FUTURE, series, LINES, REGIONS, PERIODS, BASE, compute, weighted, rows };
+  // Serie por granularidad del rango personalizado: reparto por días con mayor resto → la suma de cubos == total de compute() (en céntimos).
+  function timeline(f, m) {
+    const rg = range(f); if (!rg || !rg.ok || !rg.overlap) return null; const bs = buckets(rg, f.gran || 'dia'); if (!bs.length) return null;
+    const rs = filter(f); if (!rs.length) return null; const tot = rs.reduce((a, r) => a + r[m === 'pct' ? 'neto' : m], 0);
+    if (m === 'pct') return null; const total = Math.round(tot * (rg.overlap / 30)), vals = alloc(total, bs.map((x) => x.days));
+    return bs.map((x, i) => ({ from: x.from, to: x.to, days: x.days, value: m === 'uds' ? vals[i] : vals[i] / 100 }));
+  }
+  const api = { FUTURE, series, LINES, REGIONS, PERIODS, BASE, compute, weighted, rows, PRODUCTS, productsOf, range, buckets, timeline, setToday, windowDays, MET, alloc };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.D7C = api;
 })(typeof self !== 'undefined' ? self : this);

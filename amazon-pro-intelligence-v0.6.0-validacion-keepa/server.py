@@ -85,16 +85,36 @@ DASH_PERIODS = {"dia", "semana", "mes", "anio"}
 
 
 def validate_dash_context(c):
-    """Contexto de filtros del dashboard enviado al Director IA: lista blanca estricta, sin texto libre."""
-    if not isinstance(c, dict) or set(c) - {"line", "sub", "region", "country", "period"}:
+    """Contexto de filtros del dashboard enviado al Director IA: lista blanca estricta, sin texto libre. (013: + producto, rango, granularidad, ámbito y modo)"""
+    import re as _re
+    if not isinstance(c, dict) or set(c) - {"line", "sub", "region", "country", "period", "product", "from", "to", "gran", "scope", "mode"}:
         return None, "campos no permitidos"
     o = {"line": c.get("line", "all"), "sub": c.get("sub", "all"), "region": c.get("region", "all"), "country": c.get("country", "all"), "period": c.get("period", "mes")}
-    if o["line"] not in DASH_LINES or o["sub"] not in DASH_SUBS or o["period"] not in DASH_PERIODS or not isinstance(o["region"], str) or o["region"] not in DASH_REGIONS:
+    if o["line"] not in DASH_LINES or o["sub"] not in DASH_SUBS or not isinstance(o["region"], str) or o["region"] not in DASH_REGIONS:
+        return None, "valor fuera de catálogo"
+    if o["period"] not in DASH_PERIODS and o["period"] != "custom":
         return None, "valor fuera de catálogo"
     if not isinstance(o["country"], str) or o["country"] not in DASH_REGIONS[o["region"]]:
         return None, "país incompatible con la región"
     if o["sub"] != "all" and o["line"] != "phivital":
         return None, "subdivisión solo para PHIVITAL"
+    prod = c.get("product", "all")   # identificador estable (nunca texto libre): demo-<línea>-<n> o id de catálogo autorizado
+    if not isinstance(prod, str) or not _re.fullmatch(r"all|[A-Za-z0-9_.:-]{1,64}", prod): return None, "producto no válido"
+    if prod.startswith("demo-") and not _re.fullmatch(r"demo-[a-z]+-[1-9]", prod): return None, "producto no válido"
+    if prod.startswith("demo-") and o["line"] not in ("all", prod.split("-")[1]): return None, "producto incompatible con la división"
+    o["product"] = prod
+    for k in ("from", "to"):
+        v = c.get(k, "")
+        if v != "" and not (isinstance(v, str) and _re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)): return None, "fecha no válida"
+        o[k] = v
+    if o["period"] == "custom" and o["from"] and o["to"] and o["from"] > o["to"]: return None, "rango de fechas incoherente"
+    if c.get("gran", "dia") not in ("dia", "semana", "mes"): return None, "granularidad no válida"
+    o["gran"] = c.get("gran", "dia")
+    if c.get("mode", "demo") not in ("demo", "real"): return None, "modo no válido"
+    o["mode"] = c.get("mode", "demo")
+    sc = c.get("scope", "")
+    if not isinstance(sc, str) or len(sc) > 80 or any(ch in sc for ch in "<>\n\r"): return None, "ámbito no válido"
+    o["scope"] = sc
     return o, None
 
 
@@ -268,10 +288,10 @@ PAGINAS = {"/alta": "alta.html"}   # ONBOARDING-004: página pública de alta (s
 VIEWER_GET = frozenset({"/api/me", "/api/accounts", "/api/ai/status", "/api/amazon/ops", "/api/catalog", "/api/discovery/last", "/api/news", "/api/status",
                         "/api/eu/overview", "/api/eu/economics", "/api/eu/benchmark", "/api/eu/k3", "/api/eu/k3/consultas"})
 VIEWER_PROD = os.environ.get("AMAZON_PRO_VIEWER_PRODUCCION") == "1"   # lectura ejecutiva en producción: apagada por defecto
-VIEWER_GET_PREFIX = ("/api/eu/k3/", "/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")   # paneles de lectura del producto; los handlers siguen exigiendo rol (p. ej. admin) en lo sensible
+VIEWER_GET_PREFIX = ("/api/eu/k3/", "/api/v13/", "/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")   # paneles de lectura del producto; los handlers siguen exigiendo rol (p. ej. admin) en lo sensible
 VIEWER_GET_DENY = ("/api/v07/respaldo", "/api/v06/ai/calls", "/api/keepa/")   # respaldo (hashes/sesiones), llamadas IA y Keepa: nunca para el visor
 ALTA_POST = frozenset({"/api/alta/canjear", "/api/alta/contrasena", "/api/alta/confirmar"})
-ADMIN_POST = frozenset({"/api/admin/reauth", "/api/admin/invitar", "/api/admin/invitacion/revocar", "/api/admin/usuario/suspender", "/api/admin/usuario/reactivar",
+ADMIN_POST = frozenset({"/api/admin/reauth", "/api/admin/invitar", "/api/admin/invitacion/revocar", "/api/admin/invitacion/reemitir", "/api/admin/usuario/suspender", "/api/admin/usuario/reactivar",
                         "/api/admin/usuario/sesiones", "/api/admin/usuario/recuperar"})
 ADMIN_GET = frozenset({"/api/admin/usuarios", "/api/admin/invitaciones", "/api/admin/auditoria"})
 if STAGING: READ_ONLY_ALLOW = []   # staging: ninguna salida a Internet
@@ -395,8 +415,7 @@ class H(BaseHTTPRequestHandler):
             return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
         try:
             if path == "/api/alta/canjear":
-                enroll, user, role, kind = ident.redeem(b.get("token"))
-                return self._json({"enroll": enroll, "username": user, "role": role, "kind": kind})
+                return self._json(ident.redeem2(b.get("token")))
             enroll = b.get("enroll")
             if path == "/api/alta/contrasena":
                 uri, secret = ident.set_password(enroll, b.get("password"))
@@ -441,6 +460,10 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/admin/invitar":
             kind = "recuperacion" if b.get("kind") == "recuperacion" else "alta"
             token = ident.invite(adm, b.get("username"), b.get("role"), b.get("accounts") if b.get("accounts") is not None else [], b.get("ttl_hours", ID.DEFAULT_TTL_H), kind)
+            host = PUBLIC_HOST if CLOUD else (self.headers.get("Host") or "")
+            return self._json({"enlace": ("https://" if CLOUD else "http://") + host + "/alta#" + token, "nota": "se muestra UNA sola vez; envíalo por un canal privado"})
+        if path == "/api/admin/invitacion/reemitir":   # ONBOARDING-013: invitación nueva (token nuevo) para un alta caducada/interrumpida/revocada; requiere reautenticación reciente como el resto
+            token = ident.reissue(adm, int(b.get("id")) if str(b.get("id", "")).isdigit() else -1)
             host = PUBLIC_HOST if CLOUD else (self.headers.get("Host") or "")
             return self._json({"enlace": ("https://" if CLOUD else "http://") + host + "/alta#" + token, "nota": "se muestra UNA sola vez; envíalo por un canal privado"})
         if path == "/api/admin/invitacion/revocar":
@@ -607,6 +630,18 @@ class H(BaseHTTPRequestHandler):
                 health = MON.channel_health(st.db)
             st.audit(None, session["username"], "security.channel_failures.view", {})
             return self._json({"failures": failures, "health": health})
+        if path == "/api/v13/catalogo":   # ONBOARDING-013: catálogo AUTORIZADO para los filtros División → Producto (solo lectura, ID estable = id de catálogo; sin SKU/ASIN en la respuesta)
+            s = self._sess()
+            if not s:
+                return
+            acct = (q.get("account") or [None])[0]
+            if not acct or not st.can_access(s, acct):
+                return self._json({"error": "cuenta no autorizada"}, 403)
+            DIV = {"COSMETICA": "cosm", "SUPLEMENTOS": "phivital"}   # categoría de catálogo → división del dashboard (mapa explícito; lo no mapeado solo aparece bajo «Todos»)
+            prods = []
+            if s["role"] == "admin" or st.can_access(s, "catalogo-aht"):   # el catálogo es global de AHT: solo con ACL sobre «catalogo-aht» (o admin); sin asignación producto↔cuenta no se amplía ningún alcance
+                prods = [{"id": p["id"], "name": p.get("name") or p["id"], "division": DIV.get(p.get("category"), "sin-division")} for p in APP["catalog"].list(include_archived=False)]
+            return self._json({"account": acct, "products": prods, "scope": "catalogo-aht" if prods else "sin-catalogo-autorizado"})
         if path.startswith(("/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")):
             s = self._sess()
             if not s:
