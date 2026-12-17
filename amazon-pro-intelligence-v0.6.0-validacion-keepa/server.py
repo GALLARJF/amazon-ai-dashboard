@@ -417,7 +417,7 @@ class H(BaseHTTPRequestHandler):
             return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
         try:
             if path == "/api/alta/canjear":
-                return self._json(ident.redeem2(b.get("token")))
+                return self._json(ident.redeem2(b.get("token"), b.get("resume")))
             enroll = b.get("enroll")
             if path == "/api/alta/contrasena":
                 uri, secret = ident.set_password(enroll, b.get("password"))

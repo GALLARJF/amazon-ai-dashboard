@@ -1,5 +1,5 @@
 /* Alta por invitación (ONBOARDING-004). El token vive solo en el fragmento de la URL: se lee, se BORRA del historial/URL de inmediato
-   y se envía en el cuerpo de un POST (nunca en la ruta, ni en cabeceras de referencia, ni en servicios externos). Sin almacenamiento del navegador. */
+   y se envía en el cuerpo de un POST (nunca en la ruta, ni en cabeceras de referencia, ni en servicios externos). Solo guarda la credencial privada de reanudación (alta interrumpida) y la borra al activarse. */
 (function () {
   const $ = (id) => document.getElementById(id);
   let enroll = null;
@@ -16,7 +16,9 @@
     let tok = (location.hash || '').replace(/^#/, '');
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* sin historial */ }   // quita el token de la URL antes de cualquier otra cosa
     if (!tok) { show(-1); msg('Falta la invitación. Abre el enlace completo que te enviaron.'); return; }
-    const r = await post('/api/alta/canjear', { token: tok }); tok = null;
+    let res = null; try { res = localStorage.getItem('aht_alta_res'); } catch (e) { /* sin almacenamiento: no podrá reanudar */ }   // credencial privada de ESTE dispositivo (el servidor solo guarda su hash)
+    const r = await post('/api/alta/canjear', { token: tok, resume: res }); tok = null;
+    if (r.ok && r.j.resume) { try { localStorage.setItem('aht_alta_res', r.j.resume); } catch (e) { /* sin almacenamiento */ } }
     if (!r.ok) { show(-1); msg(r.j.error || 'Invitación no válida o caducada. Pide una nueva.'); return; }
     enroll = r.j.enroll; $('who').textContent = r.j.username; show(1);
     if (r.j.resumed) { const n = $('resume'); if (n) n.hidden = false; }   // 013: alta retomada con el mismo enlace; hay que volver a elegir contraseña y escanear un QR nuevo
@@ -33,7 +35,7 @@
     msg('');
     const r = await post('/api/alta/confirmar', { enroll, code: $('code').value.trim() });
     if (!r.ok) return msg(r.j.error || 'Código incorrecto.');
-    $('qr').innerHTML = ''; $('man').textContent = ''; $('openapp').removeAttribute('href'); $('code').value = ''; enroll = null; show(3);
+    $('qr').innerHTML = ''; $('man').textContent = ''; $('openapp').removeAttribute('href'); $('code').value = ''; enroll = null; try { localStorage.removeItem('aht_alta_res'); } catch (e) { /* nada */ } show(3);
   };
   init();
 })();

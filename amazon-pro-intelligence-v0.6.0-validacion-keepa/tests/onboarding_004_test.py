@@ -107,15 +107,20 @@ try:
     s, h, pagina = rq(app, "GET", "/alta", raw=True)
     check("C1 /alta sirve la página pública con CSP estricta, no-store y sin referrer", s == 200 and b"Alta de usuario" in pagina and h["referrer-policy"] == "no-referrer" and "no-store" in h["cache-control"] and "script-src 'self'" in h["content-security-policy"])
     js = open(os.path.join(ROOT, "js", "alta.js")).read()
-    check("C2 alta.js borra el token de la URL (replaceState) ANTES de enviarlo y lo manda en el cuerpo POST", js.index("replaceState") < js.index("/api/alta/canjear") and "localStorage" not in js and "sessionStorage" not in js and "document.cookie" not in js)
+    check("C2 alta.js borra el token de la URL (replaceState) ANTES de enviarlo y lo manda en el cuerpo POST", js.index("replaceState") < js.index("/api/alta/canjear") and js.count("localStorage") == 3 and "aht_alta_res" in js and "sessionStorage" not in js and "document.cookie" not in js)
     html = open(os.path.join(ROOT, "alta.html")).read()
     check("C3 la página no carga recursos externos (sin http(s):// salvo rutas propias)", "http://" not in html and not [u for u in __import__("re").findall(r"(?:src|href|action)=\"(https://[^\"]+)", html) if not u.startswith(("https://play.google.com/", "https://apps.apple.com/", "https://www.microsoft.com/security/"))] and not __import__("re").search(r"<(?:script|link|img|iframe|form)[^>]+(?:src|href|action)=\"https?://", html) and "<script src=\"/js/alta.js\">" in html)   # 010: solo enlaces <a> de navegación a tiendas oficiales; ningún recurso externo cargado
     libre(); s, h, b = rq(app, "POST", "/api/alta/canjear", {"token": "x" * 43}); check("C4 token inexistente: 400 uniforme sin detalle", s == 400 and b == {"error": "invitación no válida"})
     libre(); s, h, c = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana})
     check("C5 canje válido: devuelve sesión de alta, usuario y rol (sin token de invitación)", s == 200 and c["username"] == "ana_t" and c["role"] == "viewer" and tok_ana not in json.dumps(c) and "no-store" in h["cache-control"])
     # ONBOARDING-013: el MISMO enlace de un alta en curso (no activada) REANUDA con una sesión nueva; la anterior deja de valer. Un enlace ya ACTIVADO no se reutiliza (ver acceso 013).
-    libre(); s6, h6, c6 = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana})
-    check("C6 REANUDACIÓN: el mismo enlace rota la sesión de alta (la anterior queda inválida)", s6 == 200 and c6["enroll"] != c["enroll"] and c6.get("resumed") is True)
+    libre(); s6x, _, c6x = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana})
+    check("C6a 014 el poseedor del ENLACE ya canjeado, sin la credencial del dispositivo, NO obtiene sesión de alta", s6x == 400 and "enroll" not in c6x and "resume" not in c6x and "reemita" in c6x.get("error", ""))
+    libre(); s6y, _, c6y = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana, "resume": "z" * 43})
+    check("C6b credencial de reanudación errónea → 400 sin sesión", s6y == 400 and "enroll" not in c6y)
+    libre(); s6, h6, c6 = rq(app, "POST", "/api/alta/canjear", {"token": tok_ana, "resume": c["resume"]})
+    check("C6 REANUDACIÓN con la credencial privada del dispositivo: rota la sesión de alta (la anterior queda inválida)", s6 == 200 and c6["enroll"] != c["enroll"] and c6.get("resumed") is True and c6.get("resume") == c["resume"])
+    check("C6c el servidor guarda solo el HASH de la credencial", st.db.execute("SELECT resume_hash FROM invitations WHERE username='ana_t'").fetchone()[0] not in (None, c["resume"]))
     c = c6
     check("C7 la cuenta NO existe ni está activa antes de confirmar el segundo factor", st.db.execute("SELECT 1 FROM users WHERE username='ana_t'").fetchone() is None)
     PW = "Titular-Sintetica-7mK!"
