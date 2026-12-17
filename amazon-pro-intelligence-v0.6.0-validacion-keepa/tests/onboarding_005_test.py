@@ -105,7 +105,7 @@ _, en, sec = preparar(idn, "blq_t")
 for _ in range(ID.MAX_CONFIRM_FAILURES): err(idn.confirm, en, "000000")
 check("3.1 invitación BLOQUEADA: hash de contraseña y semilla cifrada borrados", st.db.execute("SELECT state,seed_ct,pw_hash FROM invitations WHERE username='blq_t'").fetchone()[:] == ("bloqueada", None, None))
 _, en, sec = preparar(idn, "cad_t"); avanza(ID.ENROLL_TTL + 5); idn.list_invitations()
-check("3.2 invitación CADUCADA en curso: secretos borrados al expirar", st.db.execute("SELECT state,seed_ct FROM invitations WHERE username='cad_t'").fetchone()[:] == ("pendiente", None))   # 013: alta abandonada con invitación vigente vuelve a pendiente (reanudable) sin secretos
+check("3.2 invitación CADUCADA en curso: secretos borrados al expirar", st.db.execute("SELECT state,seed_ct FROM invitations WHERE username='cad_t'").fetchone()[:] == ("en_curso", None))   # 014: alta abandonada sigue canjeada (no vuelve a pendiente), secretos borrados (reanudable) sin secretos
 tok, en, sec = preparar(idn, "rvk_t"); idn.revoke_invitation("admin", st.db.execute("SELECT id FROM invitations WHERE username='rvk_t'").fetchone()[0])
 check("3.3 invitación REVOCADA en curso: secretos borrados", st.db.execute("SELECT state,seed_ct,enroll_hash FROM invitations WHERE username='rvk_t'").fetchone()[:] == ("revocada", None, None))
 check("3.4 ninguna invitación cerrada conserva material cifrado o hash", residuos() == [], residuos())
@@ -160,7 +160,7 @@ try: i8_._enrolling(e8)
 except ID.IdentityError: pass
 check("5.4 _enrolling es SOLO LECTURA: no escribe ni deja transacción abierta", st8_.db.total_changes == antes and not st8_.db.in_transaction)
 i8_.sweep()
-check("5.5 sweep() aplica la caducidad con commit propio (sin transacción pendiente) y purga secretos", st8_.db.execute("SELECT state FROM invitations WHERE username='ctx_t'").fetchone()[0] == "pendiente" and not st8_.db.in_transaction)
+check("5.5 sweep() aplica la caducidad con commit propio (sin transacción pendiente) y purga secretos", st8_.db.execute("SELECT state FROM invitations WHERE username='ctx_t'").fetchone()[0] == "en_curso" and not st8_.db.in_transaction)
 for nom, fn in (("set_password", lambda: i8_.set_password(e8, PW)), ("confirm", lambda: i8_.confirm(e8, "000000")), ("current_enrollment", lambda: i8_.current_enrollment(e8))):
     err(fn); chk = not st8_.db.in_transaction
     check("5.6 %s con sesión caducada: error limpio y SIN transacción abierta" % nom, chk)
@@ -169,7 +169,7 @@ st9, i9 = nuevo(); tk9 = i9.invite("admin", "rb_t", "viewer", [], 72); e9 = i9.r
 for nom, fn in (("invite (duplicado)", lambda: i9.invite("admin", "rb_t", "viewer", [], 72)), ("revoke inexistente", lambda: i9.revoke_invitation("admin", 9999))):
     err(fn); check("5.7 %s: error limpio sin transacción abierta" % nom, not st9.db.in_transaction)
 i9.list_invitations()
-check("5.8 tras list_invitations la sesión caducada está cerrada y sus secretos purgados", st9.db.execute("SELECT state, seed_ct FROM invitations WHERE username='rb_t'").fetchone()[0] == "pendiente" and st9.db.execute("SELECT seed_ct FROM invitations WHERE username='rb_t'").fetchone()[0] is None and not st9.db.in_transaction)
+check("5.8 tras list_invitations la sesión caducada está cerrada y sus secretos purgados", st9.db.execute("SELECT state, seed_ct FROM invitations WHERE username='rb_t'").fetchone()[0] == "en_curso" and st9.db.execute("SELECT seed_ct FROM invitations WHERE username='rb_t'").fetchone()[0] is None and not st9.db.in_transaction)
 cf = src[src.index("    def confirm"):src.index("    # ---- gestión de usuarios")]
 check("5.3 confirm(): una sola transacción BEGIN IMMEDIATE de activación (la caducidad va antes, con sweep() propio)", cf.count("with self.lock") == 1 and "BEGIN IMMEDIATE" in cf and "self.sweep()" in cf)
 

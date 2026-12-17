@@ -86,37 +86,46 @@ DASH_REGIONS = {"all": {"all", "ES", "DE", "FR", "IT", "US"}, "eu": {"all", "ES"
 DASH_PERIODS = {"dia", "semana", "mes", "anio"}
 
 
-def validate_dash_context(c):
-    """Contexto de filtros del dashboard enviado al Director IA: lista blanca estricta, sin texto libre. (013: + producto, rango, granularidad, ámbito y modo)"""
-    import re as _re
-    if not isinstance(c, dict) or set(c) - {"line", "sub", "region", "country", "period", "product", "from", "to", "gran", "scope", "mode"}:
-        return None, "campos no permitidos"
+def validate_dash_context(c, allowed_products=None, server_scope=None, server_mode="demo"):
+    """Contexto de filtros del dashboard enviado al Director IA: lista blanca estricta, sin texto libre.
+    014: TODOS los valores deben ser cadenas (un JSON hostil —listas, objetos, números, null— da 400, nunca 500); fechas de CALENDARIO reales y rango ≤ 400 días;
+    el producto no demo debe pertenecer al catálogo AUTORIZADO de la sesión (`allowed_products`), los ids demo-* solo en modo demo; `scope` y `mode` los DERIVA EL SERVIDOR
+    (`server_scope`, `server_mode`): lo que envíe el cliente se valida como texto pero se descarta."""
+    import re as _re, datetime as _dt
+    keys = {"line", "sub", "region", "country", "period", "product", "from", "to", "gran", "scope", "mode"}
+    if not isinstance(c, dict) or set(c) - keys: return None, "campos no permitidos"
+    if any(not isinstance(v, str) for v in c.values()): return None, "los valores deben ser texto"
     o = {"line": c.get("line", "all"), "sub": c.get("sub", "all"), "region": c.get("region", "all"), "country": c.get("country", "all"), "period": c.get("period", "mes")}
-    if o["line"] not in DASH_LINES or o["sub"] not in DASH_SUBS or not isinstance(o["region"], str) or o["region"] not in DASH_REGIONS:
-        return None, "valor fuera de catálogo"
-    if o["period"] not in DASH_PERIODS and o["period"] != "custom":
-        return None, "valor fuera de catálogo"
-    if not isinstance(o["country"], str) or o["country"] not in DASH_REGIONS[o["region"]]:
-        return None, "país incompatible con la región"
-    if o["sub"] != "all" and o["line"] != "phivital":
-        return None, "subdivisión solo para PHIVITAL"
-    prod = c.get("product", "all")   # identificador estable (nunca texto libre): demo-<línea>-<n> o id de catálogo autorizado
-    if not isinstance(prod, str) or not _re.fullmatch(r"all|[A-Za-z0-9_.:-]{1,64}", prod): return None, "producto no válido"
-    if prod.startswith("demo-") and not _re.fullmatch(r"demo-[a-z]+-[1-9]", prod): return None, "producto no válido"
-    if prod.startswith("demo-") and o["line"] not in ("all", prod.split("-")[1]): return None, "producto incompatible con la división"
+    if o["line"] not in DASH_LINES or o["sub"] not in DASH_SUBS or o["region"] not in DASH_REGIONS: return None, "valor fuera de catálogo"
+    if o["period"] not in DASH_PERIODS and o["period"] != "custom": return None, "valor fuera de catálogo"
+    if o["country"] not in DASH_REGIONS[o["region"]]: return None, "país incompatible con la región"
+    if o["sub"] != "all" and o["line"] != "phivital": return None, "subdivisión solo para PHIVITAL"
+    prod = c.get("product", "all")   # identificador estable (nunca texto libre)
+    if not _re.fullmatch(r"all|[A-Za-z0-9_.:-]{1,64}", prod): return None, "producto no válido"
+    if prod.startswith("demo-"):
+        if not _re.fullmatch(r"demo-[a-z]+-[1-9]", prod): return None, "producto no válido"
+        if server_mode != "demo": return None, "producto de demostración fuera del modo demo"
+        if o["line"] not in ("all", prod.split("-")[1]): return None, "producto incompatible con la división"
+    elif prod != "all" and (allowed_products is None or prod not in allowed_products): return None, "producto no autorizado"
     o["product"] = prod
+    d = {}
     for k in ("from", "to"):
         v = c.get(k, "")
-        if v != "" and not (isinstance(v, str) and _re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)): return None, "fecha no válida"
+        if v != "":
+            if not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", v): return None, "fecha no válida"
+            try: d[k] = _dt.date.fromisoformat(v)
+            except ValueError: return None, "fecha inexistente en el calendario"
+            if not (_dt.date(2000, 1, 1) <= d[k] <= _dt.date(2100, 12, 31)): return None, "fecha fuera de rango"
         o[k] = v
-    if o["period"] == "custom" and o["from"] and o["to"] and o["from"] > o["to"]: return None, "rango de fechas incoherente"
+    if o["period"] == "custom":
+        if "from" not in d or "to" not in d: return None, "el rango personalizado necesita desde y hasta"
+        if d["from"] > d["to"]: return None, "rango de fechas incoherente"
+        if (d["to"] - d["from"]).days > 400: return None, "rango demasiado largo (máx. 400 días)"
     if c.get("gran", "dia") not in ("dia", "semana", "mes"): return None, "granularidad no válida"
     o["gran"] = c.get("gran", "dia")
-    if c.get("mode", "demo") not in ("demo", "real"): return None, "modo no válido"
-    o["mode"] = c.get("mode", "demo")
-    sc = c.get("scope", "")
-    if not isinstance(sc, str) or len(sc) > 80 or any(ch in sc for ch in "<>\n\r"): return None, "ámbito no válido"
-    o["scope"] = sc
+    if len(c.get("scope", "")) > 200 or c.get("mode", "demo") not in ("demo", "real"): return None, "ámbito o modo no válido"
+    o["mode"] = server_mode if server_mode in ("demo", "real") else "demo"
+    o["scope"] = str(server_scope or "")[:80]
     return o, None
 
 
@@ -417,7 +426,7 @@ class H(BaseHTTPRequestHandler):
             return self._json({"error": "demasiados intentos; espera"}, 429, {"Retry-After": "60"})
         try:
             if path == "/api/alta/canjear":
-                return self._json(ident.redeem2(b.get("token")))
+                return self._json(ident.redeem2(b.get("token"), b.get("resume")))
             enroll = b.get("enroll")
             if path == "/api/alta/contrasena":
                 uri, secret = ident.set_password(enroll, b.get("password"))
@@ -1016,7 +1025,9 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "pregunta requerida (≤1000 caracteres)"}, 400)
             ctx = None
             if b.get("context") is not None:
-                ctx, cerr = validate_dash_context(b.get("context"))
+                _ok = bool(st.can_access(s, "catalogo-aht") or role == "admin")
+                allowed = {p["id"] for p in APP["catalog"].list(include_archived=False)} if _ok else set()
+                ctx, cerr = validate_dash_context(b.get("context"), allowed, "cuenta %s · %s" % (str(aid)[:40], role), "demo" if STAGING else "real")
                 if cerr:
                     return self._json({"error": "contexto de filtros inválido: " + cerr}, 400)
             r = dr.analyze(aid, str(b.get("dossier")), actor, b["question"], b.get("coworkers") if isinstance(b.get("coworkers"), list) else None, confirm=b.get("confirm"))

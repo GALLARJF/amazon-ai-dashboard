@@ -32,7 +32,7 @@ with sync_playwright() as p:
     pg.select_option("#f7Line", "phivital"); pg.select_option("#f7Sub", "sup"); pg.select_option("#f7Reg", "eu"); pg.select_option("#f7Cty", "ES"); pg.select_option("#f7Per", "semana")
     pg.fill("#c7In", "resumen general"); pg.keyboard.press("Enter"); pg.wait_for_timeout(2500)
     ask = asks[-1] if asks else {}
-    check("chat real (proveedor SIMULADO): la pregunta viaja con el contexto de filtros", ask.get("question") == "resumen general" and ask.get("context") == {"line": "phivital", "sub": "sup", "region": "eu", "country": "ES", "period": "semana"}, ask)
+    check("chat real (proveedor SIMULADO): la pregunta viaja con el contexto de filtros", ask.get("question") == "resumen general" and all((ask.get("context") or {}).get(k) == v_ for k, v_ in {"line": "phivital", "sub": "sup", "region": "eu", "country": "ES", "period": "semana", "product": "all"}.items())   # 013/014: el contexto incluye producto, rango y granularidad; scope/mode los deriva el servidor, ask)
     t = pg.inner_text("#c7Log")
     check("respuesta en el chat con modo SIMULADA/SIN IA etiquetado (nunca IA real) y contexto validado por el servidor", ("SIN IA" in t or "SIMULADA" in t.upper()) and "contexto validado por el servidor" in t and "phivital/sup/eu/ES/semana" in t, t[-300:])
     pg.evaluate("window.__n=document.getElementById('c7In');document.getElementById('c7In').value='borrador pendiente'")

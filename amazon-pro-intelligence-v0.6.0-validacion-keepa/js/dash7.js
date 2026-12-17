@@ -93,7 +93,7 @@
   }
   function render() {
     shell(); if (!$('#dash7') || L6) return; const isDemo = demo(), c = isDemo ? D().compute(F) : null;
-    $('#rot7').innerHTML = `<div class="rot7 ${isDemo ? 'demo' : 'real'}" role="note"><b>${isDemo ? 'DEMO · DATOS FICTICIOS' : 'DATOS DE AHT'}</b><span>${isDemo ? 'Datos simulados · Ejemplo coherente y aislado. No representa resultados de AHT.' : 'Sin datos: aún no hay fuente de ventas conectada a este dashboard (pendiente). No se muestra nada inventado.'}</span></div>`;
+    $('#rot7').innerHTML = `<div class="rot7 ${isDemo ? 'demo' : 'real'}" role="note"><b>${isDemo ? 'DEMO · DATOS FICTICIOS' : 'DATOS DE AHT'}</b><span>${isDemo ? 'Datos simulados · Ejemplo coherente y aislado. No representa resultados de AHT. Los 15 productos son genéricos con reparto fijo, el IVA es 21 % en todos los países, las series tienen forma fija y un rango personalizado se prorratea: NO son ventas observadas.' : 'Sin datos: aún no hay fuente de ventas conectada a este dashboard (pendiente). No se muestra nada inventado.'}</span></div>`;
     const act = document.activeElement && document.activeElement.id; $('#filt7').innerHTML = filtersHtml(); if (act && /^f7/.test(act)) { const n = document.getElementById(act); if (n) n.focus(); }
     $('#kg7').innerHTML = kpiHtml(c, isDemo);
     $('#dn7w').innerHTML = c && c.empty ? '<p class="muted" role="status">' + (c.error ? 'Sin datos: ' + esc(c.error) + '.' : 'Sin datos: la combinación de filtros no tiene ventas.') + '</p>' : donut(c);

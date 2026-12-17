@@ -98,9 +98,11 @@ try:
         check("E abre el enlace: paso 1, sin aviso de reanudación", q.locator("#resume").is_hidden())
         q.fill("#pw", PWR); q.fill("#pw2", PWR); q.click("#b1"); q.wait_for_selector("#s2:not([hidden])", timeout=15000)
         pg.wait_for_timeout(500); pg.click("#sessAdmin") if False else None
-        q.close(); c3 = br.new_context(viewport={"width": 390, "height": 800}, is_mobile=True); q2 = c3.new_page()   # abandono: se cierra la pestaña; se reabre el MISMO enlace desde el móvil
-        q2.goto(B + path); q2.wait_for_selector("#s1:not([hidden])", timeout=15000)
-        check("E MISMO enlace tras abandonar/recargar: reanuda en el paso 1 con aviso de alta retomada", q2.locator("#resume").is_visible() and "rec_demo" in q2.locator("#who").inner_text())
+        q.close()   # abandono: se cierra la pestaña
+        c3 = br.new_context(viewport={"width": 390, "height": 800}, is_mobile=True); qx = c3.new_page(); qx.goto(B + path); qx.wait_for_selector("#msg:not(:empty)", timeout=15000)
+        check("E014 OTRO dispositivo con el mismo enlace NO retoma el alta: mensaje claro (reemisión) y sin paso 1", qx.locator("#s1").is_hidden() and "reemita" in qx.locator("#msg").inner_text(), qx.locator("#msg").inner_text()); c3.close()
+        q2 = c2.new_page(); q2.set_viewport_size({"width": 390, "height": 800}); q2.goto(B + path); q2.wait_for_selector("#s1:not([hidden])", timeout=15000)   # MISMO dispositivo (misma credencial privada), viewport móvil
+        check("E MISMO enlace + MISMO dispositivo tras abandonar/recargar: reanuda en el paso 1 con aviso de alta retomada", q2.locator("#resume").is_visible() and "rec_demo" in q2.locator("#who").inner_text())
         q2.fill("#pw", PWR); q2.fill("#pw2", PWR); q2.click("#b1"); q2.wait_for_selector("#s2:not([hidden])", timeout=15000); q2.locator("details summary").click(); sec = q2.locator("#man").inner_text().strip().replace(" ", "")
         ok = False
         for d in (0, 1, -1):
@@ -109,7 +111,7 @@ try:
             except Exception: pass
         check("E el alta retomada se completa con la semilla NUEVA y activa la cuenta", ok)
         q3 = br.new_context().new_page(); q3.goto(B + path); q3.wait_for_selector("#msg:not(:empty)", timeout=15000)
-        check("E enlace ya activado: no se reutiliza y el mensaje lo explica", "activada" in q3.locator("#msg").inner_text() and q3.locator("#s1").is_hidden(), q3.locator("#msg").inner_text())
+        check("E enlace ya activado: no se reutiliza y el mensaje lo explica; la credencial se borra del navegador", q2.evaluate("localStorage.getItem('aht_alta_res')") is None and "activada" in q3.locator("#msg").inner_text() and q3.locator("#s1").is_hidden(), q3.locator("#msg").inner_text())
         pg.reload(); pg.wait_for_selector("#sessAdmin", timeout=15000); pg.click("#sessAdmin"); pg.wait_for_selector("#usuariosRoot table", timeout=15000)
         check("E el panel muestra el estado «activada» de la invitación", "activada" in pg.locator("#usuariosRoot").inner_text())
         # ===== F. ROLES EN LA INTERFAZ (viewer con 2 cuentas, approver con 1) =====
@@ -131,7 +133,7 @@ try:
             for ronda in range(2):  # el TOTP no se reutiliza en la misma ventana: si falla, se espera la siguiente
                 for d in (1, 2, 3, 0, -1):
                     q.fill("#o", codigo(secs[u], d)); q.click("#go")
-                    try: q.wait_for_selector("#kg7 .v7", timeout=6000); return c, q
+                    try: q.wait_for_selector("#kg7 .v7", timeout=6000); q.wait_for_selector("#acCtx, #acSel, #sessAdmin", timeout=8000); return c, q   # el dashboard puede pintarse antes que la cabecera de sesión
                     except Exception: q.wait_for_timeout(300)
                 q.wait_for_timeout(31000)
             return c, q
@@ -142,6 +144,15 @@ try:
         check("F viewer con 2 cuentas: selector ACOTADO y etiquetado («Cuenta autorizada») con solo sus cuentas", qv.locator("#acSel").count() == 1 and "Cuenta autorizada" in qv.locator("#sess").inner_text() and len(opts_acc) == 2, opts_acc)
         rr_ = qv.request.get(B + "/api/v13/catalogo?account=catalogo-aht"); check("F viewer: el catálogo de una cuenta que NO tiene → 403", rr_.status == 403)
         rr_ = qv.request.get(B + "/api/admin/usuarios"); check("F viewer: administración → 403 en el servidor", rr_.status in (401, 403))
+        # 014: cambio rápido de cuenta (la respuesta lenta de una cuenta abandonada no pisa a la actual)
+        opciones = qv.eval_on_selector_all("#acSel option", "o=>o.map(x=>x.value)"); actual = qv.evaluate("V03.V.account"); otra = next(o for o in opciones if o != actual)
+        def lento(route):
+            if "account=" + otra in route.request.url: qv.wait_for_timeout(1500)
+            route.continue_()
+        qv.route("**/api/v13/catalogo*", lento)
+        qv.select_option("#acSel", otra); qv.select_option("#acSel", actual); qv.wait_for_timeout(2500)
+        check("F014 cambio rápido de cuenta A→B→A: el catálogo y la cuenta activa son los de A (la respuesta tardía de B se descarta)", qv.evaluate("V03.V.account") == actual and qv.evaluate("(window.CAT13||{}).acct") == actual, (actual, otra, qv.evaluate("(window.CAT13||{}).acct")))
+        qv.unroute("**/api/v13/catalogo*")
         cv.close()
         ca, qa = entrar("approver_f", {"width": 390, "height": 800})
         check("F approver (1 cuenta, móvil): chip de contexto sin selector y sin botón admin", qa.locator("#acSel").count() == 0 and qa.locator("#acCtx").count() == 1 and qa.locator("#sessAdmin").count() == 0)

@@ -90,9 +90,10 @@ try:
         tok[u] = j["enlace"].split("#", 1)[1]
     check("4 el enlace de invitación NO queda en el log del servidor ni en la lista de invitaciones", all(t not in json.dumps(json.loads(rq(port, "GET", "/api/admin/invitaciones", ck=ck)[2])) for t in tok.values()))
     for u in PW:
-        s, h, b = rq(port, "POST", "/api/alta/canjear", {"token": tok[u]}); en = json.loads(b).get("enroll"); check("4 %s canjea su invitación (un solo uso)" % u, s == 200 and en, (s, b[:100]))
-        s2, _, b2 = rq(port, "POST", "/api/alta/canjear", {"token": tok[u]}); en2 = json.loads(b2).get("enroll")
-        check("4 %s: reabrir el mismo enlace (013) reanuda con sesión nueva; la anterior queda invalidada" % u, s2 == 200 and en2 and en2 != en and json.loads(b2).get("resumed") is True, s2)
+        s, h, b = rq(port, "POST", "/api/alta/canjear", {"token": tok[u]}); en = json.loads(b).get("enroll"); resu = json.loads(b).get("resume"); check("4 %s canjea su invitación (un solo uso)" % u, s == 200 and en and resu, (s, b[:100]))
+        sx, _, bx = rq(port, "POST", "/api/alta/canjear", {"token": tok[u]}); check("4 %s: el enlace SOLO (otro dispositivo) no obtiene sesión (014)" % u, sx == 400 and "enroll" not in json.loads(bx), sx)
+        s2, _, b2 = rq(port, "POST", "/api/alta/canjear", {"token": tok[u], "resume": resu}); en2 = json.loads(b2).get("enroll")
+        check("4 %s: el mismo dispositivo (credencial privada) reanuda con sesión nueva; la anterior queda invalidada" % u, s2 == 200 and en2 and en2 != en and json.loads(b2).get("resumed") is True, s2)
         en = en2
         s, h, b = rq(port, "POST", "/api/alta/contrasena", {"enroll": en, "password": "corta"}); check("4 %s: contraseña débil rechazada" % u, s == 400, s)
         s, h, b = rq(port, "POST", "/api/alta/contrasena", {"enroll": en, "password": PW[u]}); j = json.loads(b)
