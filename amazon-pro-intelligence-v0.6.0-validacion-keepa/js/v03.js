@@ -41,15 +41,16 @@
     if (!lockUi.mo) { lockUi.mo = new MutationObserver(() => { clearTimeout(lockUi.t); lockUi.t = setTimeout(apply, 30); }); lockUi.mo.observe(document.body, { childList: true, subtree: true }); }
     apply();
   }
-  async function loadCat13() { root.CAT13 = null; if (!V.account) return; const r = await api('GET', '/api/v13/catalogo?account=' + encodeURIComponent(V.account)); root.CAT13 = r.ok ? { ok: true, products: r.j.products || [], scope: r.j.scope } : { ok: false, status: r.status }; }
+  async function loadCat13() { root.CAT13 = null; if (!V.account) return; const pedida = V.account; const r = await api('GET', '/api/v13/catalogo?account=' + encodeURIComponent(pedida)); if (V.account !== pedida) return;   /* 014: respuesta de una cuenta ya abandonada (cambio rápido): se descarta */
+    root.CAT13 = r.ok ? { ok: true, acct: pedida, products: r.j.products || [], scope: r.j.scope } : { ok: false, acct: pedida, status: r.status }; }
   async function boot() {
     const a = await api('GET', '/api/accounts'); V.accounts = a.j.accounts || []; V.account = (V.accounts.find((x) => x.id === V.account) || V.accounts.find((x) => !['activcore-eu', 'catalogo-aht', 'sintetico-primera-llamada'].includes(x.id)) || V.accounts[0] || {}).id || null;
     const s = await api('GET', '/api/ai/status'); V.ai = s.j; V.usage = null; if (V.role === 'admin') { const u = await api('GET', '/api/ai/usage'); V.usage = u.ok ? u.j : null; } renderSession(); await loadCat13(); await refreshAll();
   }
   async function refreshAll() { if (!acct()) return renderAll(); await Promise.all([loadDossiers(), loadCw(), loadNews()]); renderAll(); }
   async function loadSynth() { V.synth = null; const a = (V.accounts || []).find((x) => x.id === 'sintetico-primera-llamada'); if (!a) return; const r = await api('GET', `/api/records?account=${a.id}&kind=dossier`); const d = (r.j.records || [])[0]; if (d) V.synth = { account: a.id, id: d.id, name: d.data.name, origin: d.data.origin }; }
-  async function loadDossiers() { const r = await api('GET', `/api/records?account=${acct()}&kind=dossier`); V.dossiers = r.j.records || []; await loadSynth(); if (!V.dossiers.find((d) => d.id === V.dossierId)) V.dossierId = V.dossiers.length ? V.dossiers[0].id : null; const d = V.dossiers.find((x) => x.id === V.dossierId); V.P = d ? d.data.dossier : null; V.origin = d ? d.data.origin : null; }
-  async function loadCw() { const r = await api('GET', `/api/coworkers/status?account=${acct()}`); V.cw = r.ok ? r.j : null; }
+  async function loadDossiers() { const pedida = acct(); const r = await api('GET', `/api/records?account=${pedida}&kind=dossier`); if (acct() !== pedida) return; V.dossiers = r.j.records || []; await loadSynth(); if (!V.dossiers.find((d) => d.id === V.dossierId)) V.dossierId = V.dossiers.length ? V.dossiers[0].id : null; const d = V.dossiers.find((x) => x.id === V.dossierId); V.P = d ? d.data.dossier : null; V.origin = d ? d.data.origin : null; }
+  async function loadCw() { const pedida = acct(); const r = await api('GET', `/api/coworkers/status?account=${pedida}`); if (acct() !== pedida) return; V.cw = r.ok ? r.j : null; }
   let NEWS = [];
   async function loadNews() { const r = await api('GET', `/api/news?account=${acct()}`); NEWS = r.ok ? r.j.news || [] : []; }
 

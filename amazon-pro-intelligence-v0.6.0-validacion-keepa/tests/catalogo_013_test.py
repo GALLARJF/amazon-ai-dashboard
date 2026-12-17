@@ -79,10 +79,23 @@ try:
     # contexto del Director IA: lista blanca
     sys.path.insert(0, ROOT); import importlib; S = importlib.import_module("server"); v = S.validate_dash_context
     base = {"line": "cosm", "sub": "all", "region": "eu", "country": "ES", "period": "mes"}
-    check("013 contexto válido con producto, rango y ámbito", v({**base, "product": "demo-cosm-2", "period": "custom", "from": "2026-11-01", "to": "2026-11-30", "gran": "semana", "scope": "DEMO consolidado ficticio", "mode": "demo"})[1] is None)
+    check("013 contexto válido con producto, rango y ámbito", v({**base, "product": "demo-cosm-2", "period": "custom", "from": "2026-11-01", "to": "2026-11-30", "gran": "semana", "scope": "DEMO consolidado ficticio", "mode": "demo"}, set(), "ámbito servidor", "demo")[1] is None)
     for etiqueta, mal in (("producto de otra división", {**base, "product": "demo-agri-1"}), ("producto con inyección", {**base, "product": "x;DROP"}), ("rango invertido", {**base, "period": "custom", "from": "2026-12-01", "to": "2026-11-01"}),
-                          ("fecha mal formada", {**base, "from": "01/12/2026"}), ("granularidad", {**base, "gran": "hora"}), ("ámbito con HTML", {**base, "scope": "<b>x</b>"}), ("campo extra", {**base, "sql": "x"}), ("país incompatible", {**base, "region": "am", "country": "ES"})):
-        check("013 contexto rechazado: " + etiqueta, v(mal)[0] is None)
+                          ("fecha mal formada", {**base, "from": "01/12/2026"}), ("granularidad", {**base, "gran": "hora"}), ("campo extra", {**base, "sql": "x"}), ("país incompatible", {**base, "region": "am", "country": "ES"})):
+        check("013 contexto rechazado: " + etiqueta, v(mal, set(), "x", "demo")[0] is None)
+    check("014 ámbito con HTML enviado por el cliente: se descarta y se usa el del servidor", v({**base, "scope": "<b>x</b>"}, set(), "cuenta s · viewer", "demo")[0]["scope"] == "cuenta s · viewer")
+    # 014: JSON hostil, calendario, autorización y derivación servidor de scope/mode
+    for etiqueta, mal in (("región lista", {**base, "region": ["eu"]}), ("país objeto", {**base, "country": {"a": 1}}), ("línea número", {**base, "line": 7}), ("producto null", {**base, "product": None}),
+                          ("periodo lista", {**base, "period": ["mes"]}), ("fecha 30-feb", {**base, "period": "custom", "from": "2026-02-30", "to": "2026-03-10"}), ("fecha mes 13", {**base, "period": "custom", "from": "2026-13-01", "to": "2026-12-01"}),
+                          ("rango > 400 días", {**base, "period": "custom", "from": "2024-01-01", "to": "2026-01-01"}), ("custom sin fechas", {**base, "period": "custom"}), ("año 1900", {**base, "period": "custom", "from": "1900-01-01", "to": "1900-01-05"}),
+                          ("producto no autorizado", {**base, "line": "all", "product": "P-ajeno-1"}), ("scope enorme", {**base, "scope": "x" * 500}), ("context lista", [1, 2]), ("context cadena", "x")):
+        try: r_ = v(mal, set(), "x", "demo")[0]
+        except Exception as e_: r_ = "EXC %r" % e_
+        check("014 contexto hostil rechazado sin excepción: " + etiqueta, r_ is None, r_)
+    check("014 producto de catálogo AUTORIZADO aceptado; fuera del conjunto, no", v({**base, "line": "all", "product": "P-ok-1"}, {"P-ok-1"}, "x", "real")[0] is not None and v({**base, "line": "all", "product": "P-ok-2"}, {"P-ok-1"}, "x", "real")[0] is None)
+    check("014 ids demo-* solo en modo demo", v({**base, "product": "demo-cosm-1"}, set(), "x", "real")[0] is None and v({**base, "product": "demo-cosm-1"}, set(), "x", "demo")[0] is not None)
+    o_ = v({**base, "scope": "cuenta de otro", "mode": "real"}, set(), "cuenta activcore-eu · viewer", "demo")[0]
+    check("014 scope y mode los deriva el servidor (lo del cliente se descarta)", o_["scope"] == "cuenta activcore-eu · viewer" and o_["mode"] == "demo", o_)
     # cálculo ponderado en Node (módulo puro)
     nodo = subprocess.run(["node", "-e", """
 const D=require('./js/dash7calc.js');const F={line:'all',sub:'all',product:'all',region:'all',country:'all',period:'mes',from:'',to:'',gran:'dia'};
