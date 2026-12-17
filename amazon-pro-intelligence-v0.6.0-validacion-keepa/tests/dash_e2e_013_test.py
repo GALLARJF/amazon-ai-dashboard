@@ -133,7 +133,7 @@ try:
             for ronda in range(2):  # el TOTP no se reutiliza en la misma ventana: si falla, se espera la siguiente
                 for d in (1, 2, 3, 0, -1):
                     q.fill("#o", codigo(secs[u], d)); q.click("#go")
-                    try: q.wait_for_selector("#kg7 .v7", timeout=6000); return c, q
+                    try: q.wait_for_selector("#kg7 .v7", timeout=6000); q.wait_for_selector("#acCtx, #acSel, #sessAdmin", timeout=8000); return c, q   # el dashboard puede pintarse antes que la cabecera de sesión
                     except Exception: q.wait_for_timeout(300)
                 q.wait_for_timeout(31000)
             return c, q
