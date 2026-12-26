@@ -66,6 +66,7 @@ jobs:
           tools/ci_sin_red.sh python tests/onboarding_013_test.py
           tools/ci_sin_red.sh python tests/catalogo_013_test.py
           tools/ci_sin_red.sh python tests/simlab_013_test.py
+          tools/ci_sin_red.sh python tests/pro015_barrido_rutas_test.py
       - name: "FASE 3c · Alertas y registro"
         run: |
           tools/ci_sin_red.sh python tests/alert_access_test.py
@@ -154,6 +155,8 @@ jobs:
           python tests/onboarding_013_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python tests/simlab_013_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/pro015_barrido_rutas_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: "FASE 4a · Procedimiento del operador contra ESTE commit con entorno heredado hostil (centinelas): saneado, PASS e informe sin valores"
         shell: pwsh
