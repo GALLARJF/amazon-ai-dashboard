@@ -1,0 +1,138 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "aht-canales-v1",
+ "title": "AHT-PRO-018 · Registro comercial multicanal V1 (MOCK, sin PII)",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "account",
+  "brand",
+  "channel",
+  "country",
+  "currency",
+  "date",
+  "division",
+  "doc_chain_id",
+  "kind",
+  "legal_entity",
+  "net_amount_cents",
+  "schema_version",
+  "sku",
+  "source_line_id",
+  "source_system",
+  "source_transaction_id",
+  "units",
+  "version"
+ ],
+ "properties": {
+  "schema_version": {
+   "const": "1"
+  },
+  "source_system": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+  },
+  "legal_entity": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+  },
+  "source_transaction_id": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+  },
+  "source_line_id": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+  },
+  "version": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 1000000
+  },
+  "kind": {
+   "enum": [
+    "order",
+    "delivery_note",
+    "invoice",
+    "payment",
+    "reversal"
+   ]
+  },
+  "doc_chain_id": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$",
+   "description": "Cadena pedido→albarán→factura→cobro de la misma línea; el ingreso se cuenta una sola vez"
+  },
+  "reverses": {
+   "type": "string",
+   "description": "Solo en kind=reversal: clave de idempotencia (source_system|legal_entity|source_transaction_id|source_line_id) que anula"
+  },
+  "account": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
+  },
+  "channel": {
+   "enum": [
+    "amazon",
+    "web-phivital",
+    "farmacias",
+    "parafarmacias",
+    "suplementos-herbolarios",
+    "gimnasios",
+    "distribuidores",
+    "b2b",
+    "otros"
+   ]
+  },
+  "subchannel": {
+   "type": "string",
+   "description": "Marketplace/subcanal; vacío o uno de la taxonomía del canal (Amazon: ES, FR, DE, IT)"
+  },
+  "division": {
+   "enum": [
+    "agri",
+    "cosm",
+    "home",
+    "phivital",
+    "tech"
+   ]
+  },
+  "brand": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$",
+   "description": "Marca ≠ canal (p. ej. ACTIVCORE es marca/línea)"
+  },
+  "sku": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$",
+   "description": "SKU maestro de catálogo (id estable), no ASIN ni código de cliente"
+  },
+  "country": {
+   "type": "string",
+   "pattern": "^[A-Z]{2}$"
+  },
+  "date": {
+   "type": "string",
+   "format": "date"
+  },
+  "currency": {
+   "type": "string",
+   "pattern": "^[A-Z]{3}$"
+  },
+  "units": {
+   "type": "integer"
+  },
+  "net_amount_cents": {
+   "type": "integer",
+   "description": "Importe NETO sin IVA, en céntimos"
+  },
+  "cogs_cents": {
+   "type": [
+    "integer",
+    "null"
+   ],
+   "minimum": 0,
+   "description": "COGS verificado; null = NO DETERMINABLE (nunca 0 por defecto)"
+  }
+ }
+}
