@@ -21,7 +21,12 @@ H = "demo.example.com"
 PUBLICAS = {"/api/login", "/api/logout", "/api/me", "/api/alta/canjear", "/api/alta/contrasena", "/api/alta/confirmar"}
 rutas = sorted(set(re.findall(r'"(/api/[A-Za-z0-9_/.-]*)"', open(os.path.join(ROOT, "server.py"), encoding="utf-8").read())))
 db = os.path.join(tempfile.mkdtemp(), "x.db"); app = server.make_server(0, db_path=db, admin_password=CF.ADMIN_PW); t = threading.Thread(target=app.serve_forever); t.start()
+REINTENTOS = []
 def rq(m, p, body=None, ck=None, csrf=None):
+    """Una petición; ante un reset/abort de conexión (Windows cierra el socket si el servidor responde sin leer el cuerpo de un PUT/POST) se reintenta UNA vez y se registra. Un segundo fallo sigue siendo fallo."""
+    try: return _rq(m, p, body, ck, csrf)
+    except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError): REINTENTOS.append((m, p)); return _rq(m, p, body, ck, csrf)
+def _rq(m, p, body=None, ck=None, csrf=None):
     c = http.client.HTTPConnection("127.0.0.1", app.server_port, timeout=15); h = {"Host": H, "X-Forwarded-Proto": "https", "Content-Type": "application/json"}
     if ck: h["Cookie"] = ck
     if csrf: h["X-CSRF-Token"] = csrf
