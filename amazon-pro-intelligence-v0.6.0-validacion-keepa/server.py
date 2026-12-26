@@ -839,15 +839,21 @@ class H(BaseHTTPRequestHandler):
         return self._json({"error": "no encontrado"}, 404)
 
     # -------- V0.5.0: catálogo y descubrimiento --------
+    @staticmethod
+    def _scope_dossiers(p, s):
+        """PRO-015-F1: el catálogo es compartido, pero los vínculos a expedientes de OTRAS cuentas (id y etiqueta) no se muestran a quien no es admin ni tiene esa cuenta (misma regla que accounts_for)."""
+        if not isinstance(p, dict) or not isinstance(p.get("dossiers"), list) or (s or {}).get("role") == "admin": return p
+        own = set((s or {}).get("accounts") or [])
+        return {**p, "dossiers": [d for d in p["dossiers"] if isinstance(d, dict) and d.get("account") in own]}
     def _catalog_get(self, path, g, s):
         cat = APP["catalog"]
         if path == "/api/catalog":
-            return self._json({"categories": cat.categories(), "products": [{**p, "missing": cat.completeness(p)} for p in cat.list(include_archived=g("archived") == "1", category=g("category"))], "statuses": list(CT.STATUSES), "languages": list(CT.LANGS), "reg_states": list(CT.REG_STATES), "countries": list(EU.VAT)})
+            return self._json({"categories": cat.categories(), "products": [{**self._scope_dossiers(p, s), "missing": cat.completeness(p)} for p in cat.list(include_archived=g("archived") == "1", category=g("category"))], "statuses": list(CT.STATUSES), "languages": list(CT.LANGS), "reg_states": list(CT.REG_STATES), "countries": list(EU.VAT)})
         if path == "/api/catalog/product":
             p = cat.get(g("id"))
             if not p:
                 return self._json({"error": "producto inexistente"}, 404)
-            return self._json({"product": p, "versions": cat.versions(p["id"]), "missing": cat.completeness(p), "discovery": APP["disc"].last_run(p["id"])})
+            return self._json({"product": self._scope_dossiers(p, s), "versions": cat.versions(p["id"]), "missing": cat.completeness(p), "discovery": APP["disc"].last_run(p["id"])})
         return self._json({"error": "no encontrado"}, 404)
 
     def _catalog_post(self, path, b, s):
