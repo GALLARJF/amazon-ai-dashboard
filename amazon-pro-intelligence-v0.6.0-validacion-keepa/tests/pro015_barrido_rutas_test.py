@@ -12,6 +12,8 @@ for k in [k for k in os.environ if k.startswith(("AMAZON_PRO", "KEEPA", "OPENAI"
 os.environ.update(AMAZON_PRO_PUBLIC_HOST="demo.example.com", AMAZON_PRO_SEED_USERS="sergio:approver", AMAZON_PRO_PASSWORD_SERGIO=CF.SERGIO_PW, AMAZON_PRO_SEED_VIEWERS="auditor", AMAZON_PRO_PASSWORD_AUDITOR=VIEW_PW, AMAZON_PRO_MFA_CONFIG=FACT.config(), AMAZON_PRO_NO_WORKER="1")
 import server, contextlib, io
 R = []; INFORME = []
+try: sys.stdout.reconfigure(encoding="utf-8")   # consola cp1252 de Windows
+except Exception: pass
 _out = sys.stdout; sys.stdout = open(os.devnull, "w")     # el servidor escribe logs JSON en stdout: se descartan; los resultados van a _out
 def check(n, c, extra=""): R.append(bool(c)); _out.write(("OK   " if c else "FAIL ") + n + (" → " + str(extra)[:300] if extra and not c else "") + "\n"); _out.flush()
 H = "demo.example.com"
