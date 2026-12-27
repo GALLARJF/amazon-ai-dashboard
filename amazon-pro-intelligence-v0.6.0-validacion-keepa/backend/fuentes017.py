@@ -93,3 +93,51 @@ def go_no_go(informe_sombra, informe_nativo, aprobacion_independiente=False):
     div = [c for c in informe_sombra["resultados"] if informe_nativo.get(c) != informe_sombra["resultados"][c]["metrics"]]
     if div: return {"decision": "NO-GO", "motivo": "divergencia con el flujo nativo en: " + ",".join(div)}
     return {"decision": "GO-CONDICIONADO", "motivo": "sin divergencias ni abstenciones; sigue sin activarse en producción"}
+
+
+# ---------------------------------------------------------------- ÁRBITRO DE CONFLICTOS + VISTA PREVIA SIN PERSISTENCIA (PRO-017, revisión 27/12)
+# Prioridad EXPLÍCITA (mayor = prevalece). Cumplimiento y stock limitan; el resto propone. El árbitro no modifica los resultados: emite DECISIONES con razón.
+PRIORIDAD = {"cumplimiento": 100, "inventario": 90, "precios": 80, "mercado": 70, "seo": 60, "creatividad": 50, "ppc": 40}
+
+
+def _m(bb, co):
+    r = bb.get(co)
+    return r["metrics"] if r and r.get("status") == "ok" else None
+
+
+def arbitrar(bb):
+    """Detecta conflictos entre coworkers y resuelve por PRIORIDAD explícita. Determinista, sin IA, sin escritura.
+    Reglas: (R1) ACOS objetivo de ppc > ACOS de equilibrio de precios ⇒ prevalece precios (80>40): tope = equilibrio.
+    (R2) hueco de stock (inventario.gap_units>0) ⇒ ppc no escala (90>40). (R3) cumplimiento no 'ready' ⇒ creatividad/ppc no publicables (100>50/40).
+    (R4) un coworker con status≠ok que otro necesita ⇒ el dependiente se abstiene (no se arbitra con datos ausentes)."""
+    dec, conf = [], []
+    def add(regla, ganador, perdedor, accion, razon):
+        assert PRIORIDAD[ganador] > PRIORIDAD[perdedor]
+        conf.append({"regla": regla, "prevalece": ganador, "cede": perdedor}); dec.append({"regla": regla, "coworker": perdedor, "accion": accion, "razon": razon})
+    pr, pp, inv, cu = _m(bb, "precios"), _m(bb, "ppc"), _m(bb, "inventario"), _m(bb, "cumplimiento")
+    if pr and pp and pp.get("target_acos_pct") is not None and pr.get("break_even_acos_pct") is not None and pp["target_acos_pct"] > pr["break_even_acos_pct"]:
+        add("R1", "precios", "ppc", "limitar_acos_objetivo:%.1f" % pr["break_even_acos_pct"], "el ACOS objetivo supera el de equilibrio de precios")
+    if inv and pp and (inv.get("gap_units") or 0) > 0:
+        add("R2", "inventario", "ppc", "no_escalar_inversion", "hueco de stock de %s uds" % inv["gap_units"])
+    if cu is not None and cu.get("ready") is not True:
+        for c in ("creatividad", "ppc"):
+            if c in bb and bb[c].get("status") == "ok": add("R3", "cumplimiento", c, "no_publicable_hasta_cumplir", "cumplimiento no está listo")
+    for c, deps in C.DEPS.items():
+        if c in bb and any(d in bb and bb[d].get("status") != "ok" for d in deps):
+            dec.append({"regla": "R4", "coworker": c, "accion": "abstenerse", "razon": "depende de coworkers sin datos suficientes"})
+    return {"conflictos": conf, "decisiones": sorted(dec, key=lambda x: (-PRIORIDAD[x["coworker"]], x["regla"])), "prioridad": PRIORIDAD, "determinista": True, "ia_usada": False}
+
+
+def vista_previa(registro, nombre_fuente, expediente, today, coworkers=None):
+    """Vista previa SIN PERSISTENCIA: ejecuta en memoria (como la ruta sombra), añade el arbitraje y devuelve el plan de reversión.
+    A diferencia del `dry_run` nativo del Director (que SÍ persiste tareas de coworkers: hallazgo PRO-017-O1), aquí no se recibe ningún Store:
+    no hay objeto de escritura al alcance. Reversión identificada: nada que revertir (descartar el resultado); `huella` permite comprobar que no cambió nada."""
+    sh = ejecutar_sombra(registro, nombre_fuente, expediente, today, coworkers)
+    from .director import plan_for
+    plan, _ = plan_for("", coworkers); bb = {}
+    f = registro.fuente(nombre_fuente).leer({"expediente": expediente})
+    for co in plan: bb[co] = C.run(co, f["datos"], today, bb)
+    arb = arbitrar(bb)
+    return {"modo": "vista_previa", "origen": sh["origen"], "plan": plan, "resultados": sh["resultados"], "arbitraje": arb, "abstenciones": sh["abstenciones"],
+            "huella": sh["huella"], "persistido": False, "ia_usada": False, "revision_humana": True,
+            "reversion": {"requerida": False, "motivo": "sin escritura en Store, archivos ni red; descartar el resultado equivale a revertir", "comprobacion": "huella %s reproducible" % sh["huella"]}}

@@ -27,3 +27,10 @@ Pruebas: `tests/pro017_coworkers_test.py` (62). Código nuevo: `backend/fuentes0
 ## 5. Trabajo combinado (cubierto) y pendiente
 Cubierto: conflictos/prioridades por dependencias (C1–C4), abstención con datos insuficientes (D8), revisión humana (confirmación IA; sombra con `revision_humana`), trazabilidad (`inputs_hash`, huella), recuperación idempotente (D2), rollback (la sombra no deja nada que revertir; F2).
 **Pendiente / no existe / requiere servicios reales:** resolución de **conflictos entre coworkers con recomendaciones contrapuestas** (el Director no arbitra por prioridad explícita: solo orden de dependencias); **rollback de tareas ya persistidas** por el flujo nativo; fuentes reales (Amazon/CRM) = NO-GO; shadow contra datos reales = pendiente de aprobación independiente.
+
+## Árbitro de conflictos y vista previa sin persistencia (revisión 27/12)
+- **Prioridad explícita** (`fuentes017.PRIORIDAD`): cumplimiento 100 > inventario 90 > precios 80 > mercado 70 > seo 60 > creatividad 50 > ppc 40. El árbitro es determinista, sin IA, y NO modifica resultados: emite decisiones con razón.
+- Reglas: **R1** ACOS objetivo de ppc > ACOS de equilibrio de precios ⇒ tope = equilibrio; **R2** hueco de stock ⇒ ppc no escala; **R3** cumplimiento no listo ⇒ creatividad/ppc no publicables; **R4** dependencia sin datos ⇒ abstención (no se arbitra con datos ausentes).
+- **Vista previa** (`vista_previa`): ejecuta en memoria y no recibe ningún Store (a diferencia del `dry_run` nativo, que persiste tareas: hallazgo PRO-017-O1). **Reversión identificada**: no hay nada que revertir (sin escritura en Store/archivos/red); la `huella` reproducible permite comprobar que nada cambió.
+- Ruta sombra y vista previa siguen **desconectadas** de `server.py` y del Director (prueba G1) y se contrastan con el flujo nativo (F3, H6). Pruebas: `pro017_coworkers_test` 69/69.
+- Límite: el árbitro cubre 4 reglas; no hay arbitraje de conflictos entre `seo` y `creatividad` (dependencia lineal) ni ponderación económica. NO se activa en producción.

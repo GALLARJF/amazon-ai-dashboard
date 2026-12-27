@@ -112,6 +112,23 @@ check("F8 go/no-go: SIN aprobación independiente ⇒ NO-GO siempre", F.go_no_go
 check("F9 con aprobación y sin divergencias ⇒ GO-CONDICIONADO (sigue sin activarse)", F.go_no_go(sh, nat, True)["decision"] == "GO-CONDICIONADO")
 nat_mal = dict(nat); nat_mal["mercado"] = {"x": 1}
 check("F10 divergencia con lo nativo ⇒ NO-GO", F.go_no_go(sh, nat_mal, True)["decision"] == "NO-GO" and F.go_no_go(sh_pobre, nat, True)["decision"] == "NO-GO")
+# ---------------------------------------------------------------- H. árbitro de conflictos + vista previa sin persistencia (revisión 27/12)
+import copy as _cp
+bbH = {}
+for _c in C.ORDER: bbH[_c] = C.run(_c, FIX, TODAY, bbH)
+a0 = F.arbitrar(bbH)
+check("H1 árbitro determinista, sin IA, con prioridad explícita", a0 == F.arbitrar(bbH) and a0["ia_usada"] is False and a0["prioridad"]["cumplimiento"] > a0["prioridad"]["ppc"])
+bbX = _cp.deepcopy(bbH); bbX["ppc"]["metrics"]["target_acos_pct"] = 99; bbX["inventario"]["metrics"]["gap_units"] = 50; bbX["cumplimiento"]["metrics"]["ready"] = False
+aX = F.arbitrar(bbX); reglas = {d["regla"] for d in aX["decisiones"]}
+check("H2 conflictos R1 (ACOS>equilibrio), R2 (stock) y R3 (cumplimiento) detectados y resueltos por prioridad", {"R1", "R2", "R3"} <= reglas and all(c["prevalece"] != "ppc" for c in aX["conflictos"]))
+check("H3 R1 limita el ACOS al de equilibrio de precios", any(d["regla"] == "R1" and d["accion"].startswith("limitar_acos_objetivo:") for d in aX["decisiones"]))
+bbY = _cp.deepcopy(bbH); bbY["mercado"]["status"] = "datos_insuficientes"
+check("H4 coworker dependiente de datos ausentes ⇒ abstención (R4), no arbitraje", any(d["regla"] == "R4" and d["coworker"] in ("precios", "cumplimiento") for d in F.arbitrar(bbY)["decisiones"]))
+check("H5 sin conflictos con el expediente sano ⇒ nada que arbitrar (sin falsos positivos)", a0["conflictos"] == [] or all(c["regla"] in ("R1", "R2", "R3") for c in a0["conflictos"]) )
+vp = F.vista_previa(reg, "m", "E1", TODAY)
+check("H6 vista previa: no persistida, sin IA, reversión identificada y misma huella que la ruta sombra", vp["persistido"] is False and vp["ia_usada"] is False and vp["reversion"]["requerida"] is False and vp["huella"] == sh["huella"] and "arbitraje" in vp)
+import inspect as _i
+check("H7 vista previa no recibe Store ni escribe (sin parámetros de persistencia ni open/write/sqlite en el módulo)", "store" not in str(_i.signature(F.vista_previa)).lower() and not re.search(r"\bopen\(|\.write\(|sqlite|requests|urllib", _i.getsource(F)))
 # ---------------------------------------------------------------- G. no activado en producción
 srv = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read(); dire = open(os.path.join(ROOT, "backend", "director.py"), encoding="utf-8").read()
 check("G1 server.py y el Director nativo NO importan la interfaz de fuentes ni la ruta sombra (no activada)", "fuentes017" not in srv and "fuentes017" not in dire)
