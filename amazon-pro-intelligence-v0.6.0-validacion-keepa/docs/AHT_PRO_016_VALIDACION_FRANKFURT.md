@@ -39,10 +39,28 @@ Revocación inmediata: retirar `AMAZON_PRO_LIVE_SPAPI` ⇒ vuelve a deny (probad
 ## 3. Decisiones y bloqueos EXTERNOS (no resolubles desde el repositorio)
 1. Aprobación independiente de G1 y autorización expresa de José para G2–G4.
 2. Credenciales y permisos reales de SP-API (rol mínimo) emitidos desde Seller Central por el titular.
-3. Región real del servicio: la matriz indica Oregón; migrar a Frankfurt implica **servicio nuevo** (decisión de gasto/infraestructura de José).
+3. Región real: **conciliada en §3-bis** (la mención a Oregón procede de una matriz anterior; ya no se afirma que Frankfurt no exista).
 4. Custodia de la clave maestra y titular del acta; persona para el simulacro de incidentes.
 5. Dispositivos reales y PC Windows del operador para el punto 12–13.
 6. Dominio/certificado definitivo (para el punto 3).
 
 ## 4. Límites
 Ningún PASS real de Frankfurt: todo lo remoto es **NO PROBADO**. Este PR añade pruebas y una herramienta de solo lectura que **no se ejecuta sola**.
+
+## 3-bis. Conciliación región / inventario de servicios / SHA (revisión 27/12)
+La referencia a Oregón de este documento venía de `docs/MATRIZ_FRANKFURT.md` (§0, «a3f00d6+»): evidencia aportada por AHT en una fecha anterior, con dos servicios en Oregón (producción `amazon-pro-intelligence`, staging `amazon-pro-intelligence-staging-7cna`; ids `srv-…` en la matriz). **Esa matriz es anterior** a la evidencia posterior del propio repositorio:
+
+| Fuente en el repo | Qué recoge | Entorno |
+|---|---|---|
+| `docs/DESPLIEGUE_STAGING_ONBOARDING_005.md` | «staging de Frankfurt **existente**, ya desplegado con `ccc47a9`, disco `/data`, MFA del admin operativo, AUTO-DEPLOY OFF»; no se crea servicio nuevo | **staging Frankfurt** |
+| `docs/DESPLIEGUE_STAGING_ONBOARDING_006.md` | histórico: Frankfurt tuvo MFA activo sin `AMAZON_PRO_STAGING=1`; el modo efectivo se verifica en solo lectura, no se supone | **staging Frankfurt** |
+| `docs/ALTA_INDIVIDUAL_VIEWER.md` (AHT-FRA-ALTA-001) | procedimiento soportado por `ccc47a9`; pruebas 01–11 sobre «staging Frankfurt» | **staging Frankfurt** |
+| `plantilla_frankfurt_test` / `comprobar_despliegue.py` | plantilla con `region: frankfurt`, autoDeploy off, healthCheck `/healthz` | plantilla (no el servicio real) |
+
+**Conciliación (sin tocar Render ni crear servicios):**
+- **Staging**: la evidencia posterior indica un servicio staging en Frankfurt con `ccc47a9` y Auto-Deploy OFF. Es la fuente de mayor fecha, pero sigue siendo **evidencia documental aportada por AHT, NO verificada remotamente desde aquí**.
+- **Producción**: no hay evidencia posterior de cambio; la última constancia (matriz) es **Oregón**. Se mantiene como «sin verificar», **sin afirmar** que producción esté ya en Frankfurt ni que no exista allí.
+- **Los servicios de Oregón** de la matriz pueden seguir existiendo (no hay evidencia de baja): inventario completo = **PENDIENTE de verificación** por el titular desde el panel.
+- **SHA**: el staging Frankfurt consta con `ccc47a9`; los candidatos (PR #22–#27) NO están desplegados. La reconciliación SHA real se hace con `tools/comprobar_despliegue.py antes/despues` y `tools/validacion_frankfurt_016.py` (solo lectura) cuando José los ejecute o autorice contra una URL concreta.
+
+**Qué se corrige:** antes se leía «región = Oregón» para todo; ahora: staging = Frankfurt (documentado, no verificado), producción = último dato Oregón (no verificado). Ninguna afirmación se basa en pruebas remotas realizadas en esta sesión (NO PROBADO).
