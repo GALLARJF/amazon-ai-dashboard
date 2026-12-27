@@ -81,7 +81,7 @@ def limpio(nombre, fn, esperado=None, carpeta=None):
 limpio("conexión cortada a mitad (IncompleteRead)", lambda d: RR.descargar(Falsa(exc=http.client.IncompleteRead(b"SQLite", 1000)), d), "interrumpida")
 limpio("tiempo agotado", lambda d: RR.descargar(Falsa(exc=socket.timeout("t")), d), "interrumpida")
 limpio("cuerpo truncado con la cabecera de hash del servidor", lambda d: RR.descargar(Falsa((200, datos[: len(datos) // 2], {"X-Backup-SHA256": sha_srv})), d), "hash distinto")
-limpio("respuesta sin cabecera de hash", lambda d: RR.descargar(Falsa((200, datos, {})), d), "hash distinto")
+limpio("respuesta sin cabecera de hash", lambda d: RR.descargar(Falsa((200, datos, {})), d), "falta la cabecera")   # antes: «hash distinto»; ahora el motivo se distingue (sigue rechazando)
 limpio("servidor responde 403", lambda d: RR.descargar(Falsa((403, b"{}", {})), d), "403")
 basura = b"esto no es sqlite" * 500
 limpio("contenido que no es SQLite pero con hash coincidente", lambda d: RR.descargar(Falsa((200, basura, {"X-Backup-SHA256": hashlib.sha256(basura).hexdigest()})), d), "SQLite")
