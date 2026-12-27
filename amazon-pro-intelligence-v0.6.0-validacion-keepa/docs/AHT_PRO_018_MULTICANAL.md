@@ -60,3 +60,17 @@ Los **antiguos tests** siguen pasando; la evidencia negativa previa (fallos cont
 
 ## 9. Solicitud de confirmación a Sergio (borrador revisable)
 Identificadores y claves por documento; fuente de facturación y de COGS (y su fecha de actualización); autenticación del origen; eventos que emite (pedido, albarán, factura, cobro, anulación parcial) y su frecuencia; moneda(s) y tipo de cambio; si las anulaciones son totales o parciales (hoy solo totales); quién administra la taxonomía de canales. **No se conecta el CRM real.**
+
+## 10. Revisión independiente del 27/12 (5 casos bloqueantes del contrato comercial) — corregidos y con prueba negativa previa
+Evidencia negativa (código anterior, `/tmp/pro015/neg018b.txt`): fallan I1, I1b, I1c, I2, I2b, I3, I4 (y I5 por el mismo motivo). Tras la corrección: `pro018_canales_test` **91/91**.
+| # | Caso | Decisión |
+|---|---|---|
+| 1 | Misma clave de origen en dos cuentas legítimas ⇒ línea perdida | **Unicidad contractual = sistema+entidad+transacción+línea+CUENTA** (clave interna `_k`). La referencia `reverses` conserva 4 partes y se resuelve SIEMPRE en la cuenta de la anulación (una anulación no cruza cuentas). **A confirmar con Sergio** (¿la cuenta forma parte de la identidad en origen?). Migración: al ser mock en memoria no hay datos que migrar; con datos reales habría que re-indexar |
+| 2 | `pedidos_cents` ignoraba fecha y otros filtros | Un **único filtro** (`_pasa`) para ingreso, pedidos y cobros; ausente = `None`, nunca 0 |
+| 3 | Factura anulada ⇒ el ingreso volvía al pedido | El nivel documental se decide entre TODOS los documentos; anulado el más avanzado, la cadena no vuelve al pedido (el pedido no se convierte en ingreso). Factura parcial anulada ⇒ quedan las demás |
+| 4 | Cobro USD de otro periodo imputado a factura EUR | El cobro cuenta solo si coincide **moneda** con la cadena, **fecha de cobro** dentro del filtro, misma cuenta y cadena; cada pago se imputa una vez. Los excluidos se declaran (`cobros_excluidos`) |
+| 5 | Pago anulado seguía como cobro | Pagos anulados excluidos |
+**Sigue fuera de alcance:** anulaciones parciales (solo totales); asignación de cobro a nivel de línea (hoy por cadena/cuenta); compensaciones. El contrato continúa **revisable, no congelado**. Esto no cambia el estado de v18: apagado por defecto (403) y sin regresión de las rutas de Amazon (`catalogo_013`, `barrido`, `rbac_mfa_matriz`, E2E).
+
+## 11. Suite legacy `tests/dash7_test.py` / `dash7_auth_test.py`
+Tenían un `SyntaxError` (comentarios `#` insertados en mitad de una expresión, desde 013/014). **Corregida la sintaxis**: `dash7_auth_test` 13/13 OK. `dash7_test` ahora ejecuta 95/98: los 3 fallos (filtros de línea/región por viewport) son **preexistentes** (idénticos en `candidate/pro-015`): la prueba es anterior a la UI actual. **Exclusión justificada del CI** (sin cambios): esos aspectos los cubren `dash_e2e_013_test` y `canal_e2e_018_test` en CI; actualizar sus expectativas legacy queda como deuda declarada. Nota: esta prueba reescribe `docs/rediseno/capturas/*.png` al ejecutarse (no se versionan cambios).

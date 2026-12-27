@@ -122,7 +122,7 @@ k = C.kpi(reg_([base(source_transaction_id="F1"), base(kind="payment", source_tr
 check("H3f un cobro de OTRA cuenta no marca como cobrada la factura", k["cobrado_cents"] == 0 and k["cobradas"] == 0, (k["cobrado_cents"], k["cobradas"]))
 check("H3g KPI distingue pedidos, ingreso reconocido y cobro", {"pedidos_cents", "ventas_netas_cents", "cobrado_cents"} <= set(k))
 L = C.Libro()
-check("H4 (punto 4) misma versión con payload distinto ⇒ CONFLICTO explícito y no se pisa", [L.ingerir(base()), L.ingerir(base(net_amount_cents=9999))] == ["nuevo", "conflicto"] and L.reg[C.clave(base())]["net_amount_cents"] == 1000 and L.conflictos == 1)
+check("H4 (punto 4) misma versión con payload distinto ⇒ CONFLICTO explícito y no se pisa", [L.ingerir(base()), L.ingerir(base(net_amount_cents=9999))] == ["nuevo", "conflicto"] and L.reg[C._k(base())]["net_amount_cents"] == 1000 and L.conflictos == 1)
 hostil_t = [base(channel=["amazon"]), base(channel={"a": 1}), base(division=["phivital"]), base(division={"x": 1}), base(kind=["invoice"]), base(subchannel=["ES"]), base(country=["ES"]), base(currency=["EUR"]), base(channel=None), base(division=5), base(source_system=["S"])]
 ok_h = True
 for h in hostil_t:
@@ -207,4 +207,29 @@ try:
     s, _ = rq("GET", U, ck=ap[0]); check("F18 al retirar la habilitación vuelve a 403 (fail-closed)", s == 403, s)
 finally:
     app.shutdown(); app.server_close(); t.join(5)
+# ---------------------------------------------------------------- I. revisión independiente 27/12 (5 casos, prueba NEGATIVA antes de corregir)
+def kp(recs, **f): return C.kpi(reg_mock(recs), f)
+Li = C.Libro(); r1 = [Li.ingerir(base(account="A")), Li.ingerir(base(account="B"))]
+check("I1 misma clave de origen en cuentas A/B ⇒ dos registros independientes (sin colisión ni línea perdida)", r1 == ["nuevo", "nuevo"] and len(Li.reg) == 2 and Li.conflictos == 0)
+Li2 = C.Libro(); Li2.ingerir(base(account="A")); Li2.ingerir(base(account="B")); Li2.ingerir(base(kind="reversal", account="B", source_transaction_id="R", reverses=C.clave(base()), net_amount_cents=-1000, units=-2))
+check("I1b la anulación de B solo afecta a B (referencia resuelta dentro de su cuenta)", [x["account"] for x in Li2.vigentes()] == ["A"] and Li2.huerfanas() == 0)
+check("I1c idempotencia por cuenta: reintento idéntico en A = duplicado; otra versión en A = actualizado sin tocar B", [Li2.ingerir(base(account="A")), Li2.ingerir(base(account="A", version=2, net_amount_cents=1500))] == ["duplicado", "actualizado"] and Li2.reg[C._k(base(account="B"))]["net_amount_cents"] == 1000)
+k2 = kp([base(date="2026-12-05"), base(source_transaction_id="O9", doc_chain_id="O9", kind="order", date="2026-11-10", net_amount_cents=9999)], **{"from": "2026-12-01"})
+check("I2 filtro de fechas aplicado también a pedidos: pedido de noviembre fuera de diciembre", k2["pedidos_cents"] is None and k2["ventas_netas_cents"] == 1000)
+k2b = kp([base(), base(source_transaction_id="O9", doc_chain_id="O9", kind="order", sku="SKU-Z", net_amount_cents=777)], sku="SKU-A")
+check("I2b filtro de SKU aplicado a pedidos; ausente = None (no cero)", k2b["pedidos_cents"] is None)
+RF = dict(kind="reversal", source_transaction_id="RF", doc_chain_id="C1", net_amount_cents=-1000, units=-2)
+k3 = kp([base(kind="order", source_transaction_id="O1", doc_chain_id="C1"), base(source_transaction_id="F1", doc_chain_id="C1"), base(reverses=C.clave(base(source_transaction_id="F1")), **RF)])
+check("I3 pedido + factura anulada ⇒ ingreso reconocido NO cae al pedido (sin ventas)", k3["estado"] == "sin_datos" and k3["ventas_netas_cents"] is None)
+k3b = kp([base(kind="order", source_transaction_id="O1", doc_chain_id="C1"), base(source_transaction_id="F1", doc_chain_id="C1"), base(source_transaction_id="F2", doc_chain_id="C1", net_amount_cents=500, units=1), base(reverses=C.clave(base(source_transaction_id="F1")), **RF)])
+check("I3b una factura parcial anulada: queda solo la otra (500)", k3b["ventas_netas_cents"] == 500)
+k4 = kp([base(source_transaction_id="F1", doc_chain_id="C1", date="2026-12-10"), base(kind="payment", source_transaction_id="P1", doc_chain_id="C1", currency="USD", date="2026-11-20", net_amount_cents=2000, units=0)], currency="EUR", **{"from": "2026-12-01", "to": "2026-12-31"})
+check("I4 pago USD de noviembre no cuenta como cobro de factura EUR de diciembre; queda declarado como excluido", k4["cobrado_cents"] == 0 and k4["cobros_excluidos"] == 1)
+k4b = kp([base(source_transaction_id="F1", doc_chain_id="C1", date="2026-12-10"), base(kind="payment", source_transaction_id="P1", doc_chain_id="C1", date="2026-12-20", net_amount_cents=600, units=0), base(kind="payment", source_transaction_id="P2", doc_chain_id="C1", date="2026-12-22", net_amount_cents=400, units=0)])
+check("I4b pagos parciales en moneda y periodo correctos se suman una sola vez (1000)", k4b["cobrado_cents"] == 1000 and k4b["cobros_excluidos"] == 0)
+k4c = kp([base(source_transaction_id="F1", doc_chain_id="C1", date="2026-12-10"), base(kind="payment", source_transaction_id="P1", doc_chain_id="C1", date="2027-01-05", net_amount_cents=1000, units=0)], **{"to": "2026-12-31"})
+check("I4c cobro posterior al periodo excluido", k4c["cobrado_cents"] == 0)
+PAY = base(kind="payment", source_transaction_id="P1", doc_chain_id="C1", net_amount_cents=1000, units=0)
+k5 = kp([base(source_transaction_id="F1", doc_chain_id="C1"), PAY, base(kind="reversal", source_transaction_id="RP", doc_chain_id="C1", reverses=C.clave(PAY), net_amount_cents=-1000, units=0)])
+check("I5 pago anulado ⇒ no es cobro (0)", k5["cobrado_cents"] == 0)
 _out.write("%d/%d OK\n" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)

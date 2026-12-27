@@ -101,6 +101,12 @@ def clave(r):
     return "|".join((r["source_system"], r["legal_entity"], r["source_transaction_id"], r["source_line_id"]))
 
 
+def _k(r):
+    """Clave INTERNA de unicidad = referencia contractual + CUENTA: dos cuentas con la misma referencia de origen son registros independientes (no colisionan).
+    `reverses` conserva la referencia contractual de 4 partes y se resuelve SIEMPRE dentro de la cuenta de la anulación (una anulación no cruza cuentas)."""
+    return clave(r) + "|" + r["account"]
+
+
 class Libro:
     """Libro de registros con deduplicación, reintentos, versionado, CONFLICTOS y anulaciones. En memoria; solo mock.
     Reconciliación por cuenta + entidad + sistema + canal + cadena + SKU: nunca se mezclan ámbitos."""
@@ -109,7 +115,7 @@ class Libro:
     def ingerir(self, r):
         o, e = validar(r)
         if e: self.rechazos.append(e); return "rechazado"
-        k = clave(o); cur = self.reg.get(k)
+        k = _k(o); cur = self.reg.get(k)
         if cur is None: self.reg[k] = o; return "nuevo"
         if o["version"] == cur["version"]:
             if o == cur: return "duplicado"                       # reintento idempotente
@@ -124,31 +130,39 @@ class Libro:
         ok, huerf = set(), 0
         for x in self.reg.values():
             if x["kind"] != "reversal": continue
-            o = self.reg.get(x["reverses"])
-            if o is not None and o["kind"] != "reversal" and self._ambito(o) == self._ambito(x): ok.add(x["reverses"])
+            ref = x["reverses"]; kk = ref + "|" + x["account"]; o = self.reg.get(kk)
+            if o is not None and o["kind"] != "reversal" and clave(o) == ref and self._ambito(o) == self._ambito(x): ok.add(kk)
             else: huerf += 1
         return ok, huerf
 
     def huerfanas(self): return self._anulaciones()[1]
 
     def vigentes(self):
-        """Ingreso reconocido: por (ámbito, cadena) se toma el NIVEL documental más avanzado (pedido<albarán<factura) y se SUMAN todos los documentos de ese nivel (facturas parciales);
-        el pedido no se suma si ya hay factura. Anulados excluidos; los pagos no son ingreso."""
+        """Ingreso reconocido: por (ámbito, cadena) se toma el NIVEL documental más avanzado (pedido<albarán<factura) entre TODOS los documentos (anulados incluidos) y se SUMAN los no anulados
+        de ese nivel (facturas parciales). Si el documento más avanzado se anula, la cadena NO vuelve al pedido: ese pedido no pasa a ser ingreso (queda fuera, sin fallback)."""
         anul, _ = self._anulaciones(); niveles = {}
         for k, x in self.reg.items():
-            if x["kind"] in ("reversal", "payment") or k in anul: continue
-            ch = self._ambito(x) + (x["doc_chain_id"],)
-            niveles.setdefault(ch, {}).setdefault(x["kind"], []).append(x)
+            if x["kind"] in ("reversal", "payment"): continue
+            niveles.setdefault(self._ambito(x) + (x["doc_chain_id"],), {}).setdefault(x["kind"], []).append((k, x))
         out = []
         for d in niveles.values():
-            top = max(d, key=lambda kd: _RANK[kd]); out.extend(sorted(d[top], key=clave))
+            top = max(d, key=lambda kd: _RANK[kd]); out.extend(x for k, x in sorted(d[top], key=lambda t: t[0]) if k not in anul)
         return out
 
+    def pedidos(self):
+        """Pedidos no anulados (importe de pedido: NO es ingreso)."""
+        anul, _ = self._anulaciones()
+        return [x for k, x in self.reg.items() if x["kind"] == "order" and k not in anul]
+
+    def pagos(self):
+        """Pagos NO anulados (un pago anulado no es cobro)."""
+        anul, _ = self._anulaciones()
+        return [x for k, x in self.reg.items() if x["kind"] == "payment" and k not in anul]
+
     def cobrado_cents(self):
-        """Cobros por (sistema, entidad, cuenta, cadena): suma de pagos parciales; no se cruza entre cuentas."""
+        """Cobros por (sistema, entidad, cuenta, cadena): suma de pagos parciales NO anulados; no se cruza entre cuentas."""
         c = {}
-        for x in self.reg.values():
-            if x["kind"] == "payment": k = (x["source_system"], x["legal_entity"], x["account"], x["doc_chain_id"]); c[k] = c.get(k, 0) + x["net_amount_cents"]
+        for x in self.pagos(): k = (x["source_system"], x["legal_entity"], x["account"], x["doc_chain_id"]); c[k] = c.get(k, 0) + x["net_amount_cents"]
         return c
 
     def cobrado(self): return set(self.cobrado_cents())
@@ -194,23 +208,33 @@ def _filtro(f):
             "from": f.get("from", ""), "to": f.get("to", "")}
 
 
-def _filas(lib, f, cuentas):
-    rows = []
-    for x in lib.vigentes():
-        if x["channel"] != f["channel"]: continue
-        if cuentas is not None and x["account"] not in cuentas: continue
-        if f["account"] != "all" and x["account"] != f["account"]: continue
-        if f["subchannel"] and x["subchannel"] != f["subchannel"]: continue
-        if any(f[k] not in ("all", x[k]) for k in ("division", "brand", "sku", "country", "currency")): continue
-        if (f["from"] and x["date"] < f["from"]) or (f["to"] and x["date"] > f["to"]): continue
-        rows.append(x)
-    return rows
+def _pasa(x, f, cuentas):
+    """Filtro ÚNICO aplicado a TODAS las medidas (ingreso, pedidos, cobros): canal, cuenta, subcanal, división, marca, SKU, país, moneda y fechas (fecha del propio documento)."""
+    if x["channel"] != f["channel"]: return False
+    if cuentas is not None and x["account"] not in cuentas: return False
+    if f["account"] != "all" and x["account"] != f["account"]: return False
+    if f["subchannel"] and x["subchannel"] != f["subchannel"]: return False
+    if any(f[k] not in ("all", x[k]) for k in ("division", "brand", "sku", "country", "currency")): return False
+    if (f["from"] and x["date"] < f["from"]) or (f["to"] and x["date"] > f["to"]): return False
+    return True
 
 
-def _totales(rows, lib):
-    cob = lib.cobrado_cents(); cad = {(x["source_system"], x["legal_entity"], x["account"], x["doc_chain_id"]) for x in rows}
-    t = {"ventas_netas_cents": sum(x["net_amount_cents"] for x in rows), "unidades": sum(x["units"] for x in rows), "lineas": len(rows), "cobrado_cents": sum(cob.get(c, 0) for c in cad),
-         "cobradas": sum(1 for c in cad if cob.get(c, 0) > 0)}
+def _filas(lib, f, cuentas): return [x for x in lib.vigentes() if _pasa(x, f, cuentas)]
+
+
+def _totales(rows, lib, f, cuentas=None):
+    """Cobros: solo pagos NO anulados, de la MISMA cadena/cuenta, en la MISMA moneda que las líneas de la cadena y con FECHA DE COBRO dentro del filtro; cada pago se imputa una vez.
+    Los pagos de la cadena que quedan fuera (otra moneda o fuera de periodo) se cuentan en `cobros_excluidos` (no se suman ni se ocultan)."""
+    mon = {}
+    for x in rows: mon.setdefault((x["source_system"], x["legal_entity"], x["account"], x["doc_chain_id"]), set()).add(x["currency"])
+    cob = {}; excl = 0
+    for p in lib.pagos():
+        c = (p["source_system"], p["legal_entity"], p["account"], p["doc_chain_id"])
+        if c not in mon: continue
+        if p["currency"] in mon[c] and _pasa(dict(p, currency=p["currency"]), dict(f, currency="all"), cuentas): cob[c] = cob.get(c, 0) + p["net_amount_cents"]
+        else: excl += 1
+    t = {"ventas_netas_cents": sum(x["net_amount_cents"] for x in rows), "unidades": sum(x["units"] for x in rows), "lineas": len(rows), "cobrado_cents": sum(cob.values()),
+         "cobradas": sum(1 for v in cob.values() if v > 0), "cobros_excluidos": excl}
     con = [x for x in rows if x["cogs_cents"] is not None]
     t["completitud_coste"] = round(len(con) / len(rows), 4)
     if len(con) == len(rows): t["coste_cents"] = sum(x["cogs_cents"] for x in rows); t["margen_bruto_cents"] = t["ventas_netas_cents"] - t["coste_cents"]
@@ -238,14 +262,13 @@ def kpi(registro, filtros, cuentas_autorizadas=None):
         out["estado"] = "sin_datos"; out["avisos"].append("sin datos para el filtro (no es cero)"); return out
     out["actualizado_hasta"] = max(x["date"] for x in rows)
     ped = {}
-    for x in lib.reg.values():
-        if x["kind"] == "order" and (cuentas_autorizadas is None or x["account"] in cuentas_autorizadas) and x["channel"] == f["channel"]:
-            if f["account"] in ("all", x["account"]) and f["currency"] in ("all", x["currency"]): ped[x["currency"]] = ped.get(x["currency"], 0) + x["net_amount_cents"]
+    for x in lib.pedidos():
+        if _pasa(x, f, cuentas_autorizadas): ped[x["currency"]] = ped.get(x["currency"], 0) + x["net_amount_cents"]
     monedas = sorted({x["currency"] for x in rows})
     if len(monedas) > 1:
-        out["estado"] = "multi_moneda"; out["por_moneda"] = {m: _totales([x for x in rows if x["currency"] == m], lib) for m in monedas}; out["lineas"] = len(rows)
+        out["estado"] = "multi_moneda"; out["por_moneda"] = {m: dict(_totales([x for x in rows if x["currency"] == m], lib, f, cuentas_autorizadas), pedidos_cents=ped.get(m)) for m in monedas}; out["lineas"] = len(rows)
         out["avisos"].append("varias monedas: no se suman; use el filtro de moneda o el desglose"); return out
-    t = _totales(rows, lib); out.update(t); out["moneda"] = monedas[0]; out["pedidos_cents"] = ped.get(monedas[0])
+    t = _totales(rows, lib, f, cuentas_autorizadas); out.update(t); out["moneda"] = monedas[0]; out["pedidos_cents"] = ped.get(monedas[0])
     if t["margen_bruto_cents"] is None:
         out["estado"] = "incompleto"; out["avisos"].append("coste no determinable en %d línea(s): margen bruto no calculado" % sum(1 for x in rows if x["cogs_cents"] is None))
     if out["estado"] == "simulacion": out["avisos"].append("SIMULACIÓN: datos sintéticos")
