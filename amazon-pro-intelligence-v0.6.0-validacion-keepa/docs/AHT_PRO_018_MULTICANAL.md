@@ -1,7 +1,7 @@
 # AHT-PRO-018 · Integración comercial multicanal — inventario, contrato V1 y decisiones para Sergio
 
-**Estado:** diseño + vertical **MOCK** (sin datos reales, sin conexión, sin PII). No sustituye al CRM de Sergio ni crea una cuarta plataforma: el CRM es una fuente más, hoy **NO CONECTADA**.
-Código: `backend/canales018.py` · Contrato: `contratos/canales_v1.schema.json` · Fixture sintético: `contratos/canales_v1_fixture_sintetico.json` · Pruebas: `tests/pro018_canales_test.py` (53 comprobaciones).
+**Estado: BORRADOR REVISABLE (contrato NO congelado).** Diseño + vertical **MOCK** (sin datos reales, sin conexión, sin PII). No sustituye al CRM de Sergio ni crea una cuarta plataforma: el CRM es una fuente más, hoy **NO CONECTADA**.
+Código: `backend/canales018.py` · Contrato: `contratos/canales_v1.schema.json` · Fixture sintético: `contratos/canales_v1_fixture_sintetico.json` · Pruebas: `tests/pro018_canales_test.py` (80 comprobaciones) y `tests/canal_e2e_018_test.py` (22, escritorio y móvil).
 
 ## 1. Inventario de código reutilizado (no reescrito)
 | Pieza | Dónde | Uso en 018 | Cambio |
@@ -42,7 +42,21 @@ Rutas de **solo lectura** `/api/v18/{canales,kpi,export,caso}`: **deshabilitadas
 3. Origen verificado del COGS por SKU y política cuando falta.
 4. Entidades legales y monedas.
 5. Propietario de cada canal y del CRM como fuente (contrato de integración).
-6. Filtro de canal en la interfaz (`dash7*.js`): **no implementado aquí**; el servidor ya acepta `channel` en el contexto. Si se aprueba el contrato, se añade a la UI con E2E.
+6. ~~Filtro de canal en la interfaz~~ → implementado (ver §8).
 
 ## 7. Límites
 Sin PASS declarado para integración real: todo es sintético. Pendiente: UI del filtro, E2E escritorio/móvil del filtro, conectores reales (NO-GO). `tests/dash7_auth_test.py` tiene un SyntaxError **preexistente en la base** (no está en la CI): hallazgo aparte, sin tocar.
+
+## 8. Revisión del 27/12 (ChatGPT): defectos reproducidos con prueba NEGATIVA previa y corregidos
+| # | Defecto reproducido | Corrección | Prueba |
+|---|---|---|---|
+| 1 | `kpi` sumaba EUR+USD (1500) | KPI por moneda: sin filtro y con varias monedas ⇒ total `None`, estado `multi_moneda` y desglose; filtro `currency`; export agrega por moneda | H1, H1b, H1c |
+| 2 | `export` ignoraba cuenta y filtros (exportaba todas las autorizadas) | Ámbito EXPLÍCITO: cuenta seleccionada por defecto; `scope=consolidado` solo si se pide y se etiqueta; sin cuenta ni consolidado ⇒ vacío; respeta fechas/filtros | H2–H2d, F10b–d |
+| 3 | `vigentes` mezclaba cuentas (misma cadena = 1 doc), una anulación de OTRA cuenta anulaba el original, facturas parciales colapsaban (600 de 1000), cobros sin aislar | Cadena = sistema+entidad+cuenta+canal+SKU+cadena; anulación solo si coincide el ámbito (si no, «huérfana», contada); se suman los documentos del nivel más avanzado (facturas parciales); pedido ≠ ingreso reconocido ≠ cobro (`pedidos_cents`, `ventas_netas_cents`, `cobrado_cents`, cobros parciales sumados por cuenta) | H3–H3g |
+| 4 | Misma versión con otro contenido = «duplicado» silencioso; `channel=[...]`/`{...}` lanzaba `TypeError` | `conflicto` explícito (no se pisa, contador); comprobación de tipo antes de pertenencia; paridad JSON Schema ⇒ validador (el esquema es condición necesaria; canal/subcanal en taxonomía = semántica de configuración) | H4, H4b–H4d |
+| 5 | Taxonomía en código | Configurable por fichero (`AMAZON_PRO_CANALES_CONFIG`) sin redeploy, validado y **fail-closed** a la taxonomía por defecto; UI: filtro «Canal» (por defecto Amazon) con estados «no conectado/simulación» y E2E escritorio+móvil | H5–H5c, `canal_e2e_018_test` |
+| 6 | «contribución» = neto−COGS | Renombrado a **margen bruto**; declara costes no incluidos (comisiones, logística, publicidad, otros); procedencia (`fuente`), completitud de coste y `actualizado_hasta`; KPI ambiguos no calculados | H6–H6c |
+Los **antiguos tests** siguen pasando; la evidencia negativa previa (fallos contra el código anterior) consta en el historial del PR.
+
+## 9. Solicitud de confirmación a Sergio (borrador revisable)
+Identificadores y claves por documento; fuente de facturación y de COGS (y su fecha de actualización); autenticación del origen; eventos que emite (pedido, albarán, factura, cobro, anulación parcial) y su frecuencia; moneda(s) y tipo de cambio; si las anulaciones son totales o parciales (hoy solo totales); quién administra la taxonomía de canales. **No se conecta el CRM real.**
