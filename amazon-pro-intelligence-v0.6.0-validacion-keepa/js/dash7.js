@@ -4,7 +4,7 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const D = () => root.D7C, F = { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia' };
+  const D = () => root.D7C, F = { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia', channel: 'amazon' };
   const nf = (x, d) => (x == null ? 'Sin datos' : x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' }));
   const eur = (x) => (x == null ? 'Sin datos' : nf(x, 2) + ' €'), pc = (x) => (x == null ? 'Sin datos' : nf(x, 2) + ' %');
   const demo = () => !root.NAV6 || root.NAV6.state.mode === 'demo';
@@ -31,7 +31,25 @@
     const pl = productList(), popts = [['all', pl.none ? 'Sin catálogo autorizado' : 'Todos'], ...pl.items.map((x) => [x.id, x.l])];
     const w = d.windowDays(), pers = [...d.PERIODS.map((x) => [x.id, x.l]), ['custom', 'Rango de fechas']];
     const rng = F.period === 'custom' ? `<label class="f7"><span>Desde ·</span><input type="date" id="f7From" class="ro-ok" data-view-filter aria-label="Fecha inicial" value="${esc(F.from)}" min="${w.from}" max="${w.to}"></label><label class="f7"><span>Hasta ·</span><input type="date" id="f7To" class="ro-ok" data-view-filter aria-label="Fecha final" value="${esc(F.to)}" min="${w.from}" max="${w.to}"></label>${select('f7Gran', 'Granularidad', [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']], F.gran)}` : '';
-    return `${select('f7Line', 'División', lopts, F.line)}${ln && ln.subs ? select('f7Sub', 'PHIVITAL', [['all', 'Todas'], ...ln.subs.map((s) => [s.id, s.l])], F.sub) : ''}${select('f7Prod', 'Producto', popts, F.product)}${select('f7Reg', 'Región', ropts, F.region)}${select('f7Cty', 'País', copts, F.country)}${select('f7Per', 'Periodo', pers, F.period)}${rng}<button type="button" id="f7Reset" class="ro-ok h7b" aria-label="Restablecer filtros">Restablecer</button>`;
+    return `${chanSelect()}${select('f7Line', 'División', lopts, F.line)}${ln && ln.subs ? select('f7Sub', 'PHIVITAL', [['all', 'Todas'], ...ln.subs.map((s) => [s.id, s.l])], F.sub) : ''}${select('f7Prod', 'Producto', popts, F.product)}${select('f7Reg', 'Región', ropts, F.region)}${select('f7Cty', 'País', copts, F.country)}${select('f7Per', 'Periodo', pers, F.period)}${rng}<button type="button" id="f7Reset" class="ro-ok h7b" aria-label="Restablecer filtros">Restablecer</button>`;
+  }
+  // PRO-018 · Canal contextual. Por defecto AMAZON (alcance original). Otros canales solo desde la taxonomía del servidor; sin fuente ⇒ «no conectado» (nunca ventas ficticias).
+  function chanSelect() {
+    const c = root.CANAL18, ls = c && c.ok ? Object.entries(c.canales).map(([id, v]) => [id, v.l + (id === 'amazon' ? '' : v.estado === 'no_conectado' ? ' · no conectado' : v.estado === 'simulacion' ? ' · simulación' : '')]) : [['amazon', 'Amazon']];
+    return select('f7Chan', 'Canal', ls, F.channel);
+  }
+  let CSEQ = 0;
+  async function chanPanel() {
+    const el = $('#ch7'); if (!el) return; const my = ++CSEQ;
+    if (F.channel === 'amazon') { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false; el.textContent = 'Canal ' + F.channel + ': consultando…';
+    const k = await (root.kpiCanal18 ? root.kpiCanal18(F.channel) : null); if (my !== CSEQ) return;
+    const eur = (v) => (v == null ? 'no determinable' : (v / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €');
+    if (!k) { el.textContent = 'Canal ' + F.channel + ': sin datos (no se pudo consultar; no se muestran cifras).'; return; }
+    if (k.estado === 'no_conectado') el.textContent = 'Canal ' + k.channel + ': NO CONECTADO · sin datos. No se muestran ventas ficticias.';
+    else if (k.estado === 'sin_datos') el.textContent = 'Canal ' + k.channel + ': sin datos para el filtro (no es cero).';
+    else if (k.estado === 'multi_moneda') el.textContent = 'Canal ' + k.channel + ': varias monedas · no se suman.';
+    else el.textContent = (k.origen === 'simulacion' ? 'SIMULACIÓN · ' : '') + 'Canal ' + k.channel + ' · ventas netas sin IVA ' + eur(k.ventas_netas_cents) + ' · margen bruto ' + eur(k.margen_bruto_cents) + ' (no incluye comisiones, logística ni publicidad)' + (k.estado === 'incompleto' ? ' · DATOS INCOMPLETOS (coste)' : '');
   }
   // Catálogo de productos: DEMO → generado desde las divisiones; datos reales → SOLO el catálogo autorizado por el servidor (cuenta/rol). Nunca se inventan SKU.
   function productList() {
@@ -80,10 +98,10 @@
     return [scopeText(), l ? l.l : 'Consolidado AHT', sb ? sb.l : null, pd, rg ? rg.l : 'Global', ct ? ct.l : null, rn].filter(Boolean).join(' · '); }
   // Alcance activo, no ambiguo: la demo es un consolidado ficticio; con datos reales se nombra la cuenta (nunca se mezcla cuenta con consolidado).
   function scopeText() { const V = root.V03 && root.V03.V; if (demo()) return 'DEMO consolidado ficticio'; const a = V && (V.accounts || []).find((x) => x.id === V.account); return a ? 'Cuenta: ' + a.name : 'Sin cuenta'; }
-  function ctx() { return { line: F.line, sub: F.sub, product: F.product, region: F.region, country: F.country, period: F.period, from: F.from, to: F.to, gran: F.gran, scope: scopeText(), mode: demo() ? 'demo' : 'real' }; }   // 013: el Director IA recibe el MISMO contexto que KPIs y alertas (incluye producto, rango y ámbito: consolidado demo vs cuenta)
+  function ctx() { return { line: F.line, sub: F.sub, product: F.product, region: F.region, country: F.country, period: F.period, from: F.from, to: F.to, gran: F.gran, channel: F.channel, scope: scopeText(), mode: demo() ? 'demo' : 'real' }; }   // 013: el Director IA recibe el MISMO contexto que KPIs y alertas (incluye producto, rango y ámbito: consolidado demo vs cuenta)
   function shell() {   // el esqueleto (incluido el chat con su borrador y su estado de pantalla completa) se crea UNA vez; los filtros solo actualizan sus zonas
     const el = $('#dash7'); if (!el || el.dataset.built) return; el.dataset.built = '1';
-    el.innerHTML = `<div class="filt7" id="filt7"></div>
+    el.innerHTML = `<div class="filt7" id="filt7"></div><p class="ch7" id="ch7" role="status" aria-live="polite" hidden></p>
       <div class="grid7"><section class="mid7" aria-label="Indicadores"><div class="kg7" id="kg7"></div>
         <article class="k7 wide"><h4><i class="ki7" aria-hidden="true">◔</i>Distribución de las ventas netas</h4><div id="dn7w"></div></article></section>
         <aside class="side7"><article class="card7 noti7"><h4><i class="ki7 bell" aria-hidden="true">!</i>Notificaciones del Director IA</h4><div id="n7"></div></article>
@@ -95,6 +113,8 @@
     shell(); if (!$('#dash7') || L6) return; const isDemo = demo(), c = isDemo ? D().compute(F) : null;
     $('#rot7').innerHTML = `<div class="rot7 ${isDemo ? 'demo' : 'real'}" role="note"><b>${isDemo ? 'DEMO · DATOS FICTICIOS' : 'DATOS DE AHT'}</b><span>${isDemo ? 'Datos simulados · Ejemplo coherente y aislado. No representa resultados de AHT. Los 15 productos son genéricos con reparto fijo, el IVA es 21 % en todos los países, las series tienen forma fija y un rango personalizado se prorratea: NO son ventas observadas.' : 'Sin datos: aún no hay fuente de ventas conectada a este dashboard (pendiente). No se muestra nada inventado.'}</span></div>`;
     const act = document.activeElement && document.activeElement.id; $('#filt7').innerHTML = filtersHtml(); if (act && /^f7/.test(act)) { const n = document.getElementById(act); if (n) n.focus(); }
+    chanPanel();
+    if (F.channel !== 'amazon') { $('#kg7').innerHTML = '<p class="muted" role="status" id="kg7ch">Los indicadores del panel son de Amazon. Para el canal seleccionado solo se muestra el estado y los totales de su fuente (arriba).</p>'; $('#dn7w').innerHTML = ''; $('#c7Ctx').textContent = ctxText(); notifs(); roHint(); chatLog(); return; }
     $('#kg7').innerHTML = kpiHtml(c, isDemo);
     $('#dn7w').innerHTML = c && c.empty ? '<p class="muted" role="status">' + (c.error ? 'Sin datos: ' + esc(c.error) + '.' : 'Sin datos: la combinación de filtros no tiene ventas.') + '</p>' : donut(c);
     $('#c7Ctx').textContent = ctxText(); notifs(); roHint(); chatLog();
@@ -130,9 +150,9 @@
     document.addEventListener('change', (e) => {
       const t = e.target; if (!t.id || !t.id.startsWith('f7')) return;
       if (t.id === 'f7Line') { F.line = t.value; F.sub = 'all'; F.product = 'all'; } else if (t.id === 'f7Sub') { F.sub = t.value; F.product = 'all'; } else if (t.id === 'f7Prod') F.product = t.value; else if (t.id === 'f7Reg') { F.region = t.value; F.country = 'all'; } else if (t.id === 'f7Cty') F.country = t.value; else if (t.id === 'f7Per') { F.period = t.value; if (t.value === 'custom' && (!F.from || !F.to)) { const w = D().windowDays(); F.to = w.to; F.from = new Date(Date.parse(w.to + 'T00:00:00Z') - 29 * 86400000).toISOString().slice(0, 10); } }
-      else if (t.id === 'f7From') F.from = t.value; else if (t.id === 'f7To') F.to = t.value; else if (t.id === 'f7Gran') F.gran = t.value; render();
+      else if (t.id === 'f7From') F.from = t.value; else if (t.id === 'f7To') F.to = t.value; else if (t.id === 'f7Gran') F.gran = t.value; else if (t.id === 'f7Chan') F.channel = t.value; render();
     });
-    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#f7Reset')) { Object.assign(F, { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia' }); render(); } });
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#f7Reset')) { Object.assign(F, { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia', channel: 'amazon' }); render(); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('c7full')) { $('#chat7card').classList.remove('full'); document.body.classList.remove('c7full'); } });
   }
   function onShow(id) { document.body.classList.toggle('dash7on', id === 'hoy' || id === 'bench'); if (id === 'hoy') render(); }

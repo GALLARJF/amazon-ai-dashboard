@@ -15,7 +15,7 @@ import hashlib, json, re, datetime as _dt
 SCHEMA_VERSION = "1"
 CANAL_DEFECTO = "amazon"
 # Taxonomía inicial CONFIGURABLE (canal → subcanales/marketplaces). Añadir canales = añadir entradas, no código.
-CANALES = {
+CANALES_DEFECTO = {
     "amazon": {"l": "Amazon", "tipo": "marketplace", "sub": ["ES", "FR", "DE", "IT"]},
     "web-phivital": {"l": "Web propia PhiVital", "tipo": "web", "sub": []},
     "farmacias": {"l": "Farmacias", "tipo": "offline", "sub": []},
@@ -26,6 +26,28 @@ CANALES = {
     "b2b": {"l": "B2B directo", "tipo": "b2b", "sub": []},
     "otros": {"l": "Otros", "tipo": "otros", "sub": []},
 }
+_CACHE = [None, None]
+
+
+def taxonomia():
+    """Taxonomía de canales. Configurable SIN redeploy: si AMAZON_PRO_CANALES_CONFIG apunta a un JSON válido se usa; cualquier error ⇒ se vuelve a la taxonomía por defecto (fail-closed: nunca se amplía por un fichero roto).
+    Validación: ids [a-z0-9-]{1,40}, tipo/etiqueta texto corto, subcanales lista de ids; debe seguir incluyendo el canal por defecto (Amazon)."""
+    import os
+    ruta = os.environ.get("AMAZON_PRO_CANALES_CONFIG")
+    if not ruta: return CANALES_DEFECTO
+    try:
+        mt = os.path.getmtime(ruta)
+        if _CACHE[0] == (ruta, mt): return _CACHE[1]
+        c = json.load(open(ruta, encoding="utf-8"))["canales"]
+        if not isinstance(c, dict) or CANAL_DEFECTO not in c or len(c) > 64: raise ValueError
+        for k, v in c.items():
+            if not isinstance(k, str) or not re.fullmatch(r"[a-z0-9\-]{1,40}", k) or not isinstance(v, dict) or set(v) != {"l", "tipo", "sub"}: raise ValueError
+            if not (isinstance(v["l"], str) and isinstance(v["tipo"], str) and len(v["l"]) <= 80 and len(v["tipo"]) <= 20 and isinstance(v["sub"], list) and len(v["sub"]) <= 20 and all(isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9_\-]{1,20}", x) for x in v["sub"])): raise ValueError
+        _CACHE[0], _CACHE[1] = (ruta, mt), c
+        return c
+    except Exception: return CANALES_DEFECTO
+
+
 DIVISIONES = {"phivital", "cosm", "home", "agri", "tech"}
 KINDS = ("order", "delivery_note", "invoice", "payment", "reversal")
 _RANK = {"order": 1, "delivery_note": 2, "invoice": 3}          # el ingreso se cuenta UNA vez, con el documento más avanzado
@@ -52,11 +74,11 @@ def validar(r):
     if r["schema_version"] != SCHEMA_VERSION: return None, "versión de contrato no soportada"
     for k in ("source_system", "legal_entity", "source_transaction_id", "source_line_id", "doc_chain_id", "account", "brand", "sku"):
         if not isinstance(r[k], str) or not _ID.fullmatch(r[k]): return None, "identificador no válido: " + k
-    if r["kind"] not in KINDS: return None, "tipo de documento no válido"
-    if r["channel"] not in CANALES: return None, "canal fuera de taxonomía"
+    if not isinstance(r["kind"], str) or r["kind"] not in KINDS: return None, "tipo de documento no válido"
+    if not isinstance(r["channel"], str) or r["channel"] not in taxonomia(): return None, "canal fuera de taxonomía"
     sub = r.get("subchannel", "")
-    if not isinstance(sub, str) or (sub and sub not in CANALES[r["channel"]]["sub"]): return None, "subcanal no válido para el canal"
-    if r["division"] not in DIVISIONES: return None, "división no válida"
+    if not isinstance(sub, str) or (sub and sub not in taxonomia()[r["channel"]]["sub"]): return None, "subcanal no válido para el canal"
+    if not isinstance(r["division"], str) or r["division"] not in DIVISIONES: return None, "división no válida"
     if not isinstance(r["country"], str) or not re.fullmatch(r"[A-Z]{2}", r["country"]): return None, "país no válido"
     if not isinstance(r["currency"], str) or not re.fullmatch(r"[A-Z]{3}", r["currency"]): return None, "moneda no válida"
     if not isinstance(r["date"], str) or not _DATE.fullmatch(r["date"]): return None, "fecha no válida"
@@ -79,31 +101,56 @@ def clave(r):
 
 
 class Libro:
-    """Libro de registros con deduplicación, reintentos, versionado y anulaciones. En memoria; solo mock."""
-    def __init__(self): self.reg = {}; self.rechazos = []
+    """Libro de registros con deduplicación, reintentos, versionado, CONFLICTOS y anulaciones. En memoria; solo mock.
+    Reconciliación por cuenta + entidad + sistema + canal + cadena + SKU: nunca se mezclan ámbitos."""
+    def __init__(self): self.reg = {}; self.rechazos = []; self.conflictos = 0
 
     def ingerir(self, r):
         o, e = validar(r)
         if e: self.rechazos.append(e); return "rechazado"
         k = clave(o); cur = self.reg.get(k)
         if cur is None: self.reg[k] = o; return "nuevo"
-        if o["version"] == cur["version"]: return "duplicado"            # reintento idempotente
+        if o["version"] == cur["version"]:
+            if o == cur: return "duplicado"                       # reintento idempotente
+            self.conflictos += 1; return "conflicto"             # misma versión con otro contenido: NO se pisa
         if o["version"] < cur["version"]: return "obsoleto"
         self.reg[k] = o; return "actualizado"
 
-    def vigentes(self):
-        """Registros que cuentan: sin los anulados y con UN solo documento por cadena (el más avanzado). Los pagos no suman ingreso."""
-        rev = {x["reverses"] for x in self.reg.values() if x["kind"] == "reversal"}
-        mejor = {}
-        for k, x in self.reg.items():
-            if x["kind"] in ("reversal", "payment") or k in rev: continue
-            ch = (x["source_system"], x["legal_entity"], x["doc_chain_id"], x["sku"], x["channel"])
-            if ch not in mejor or _RANK[x["kind"]] > _RANK[mejor[ch]["kind"]] or (_RANK[x["kind"]] == _RANK[mejor[ch]["kind"]] and k < clave(mejor[ch])): mejor[ch] = x
-        return list(mejor.values())
+    def _ambito(self, x): return (x["source_system"], x["legal_entity"], x["account"], x["channel"], x["sku"])
 
-    def cobrado(self):
-        """doc_chain_id con pago registrado (conciliación pedido→albarán→factura→cobro, sin doble cómputo)."""
-        return {(x["source_system"], x["legal_entity"], x["doc_chain_id"]) for x in self.reg.values() if x["kind"] == "payment"}
+    def _anulaciones(self):
+        """Anulaciones aplicables: el original existe y coincide en sistema, entidad, cuenta, canal y SKU. Devuelve (claves_anuladas, huérfanas)."""
+        ok, huerf = set(), 0
+        for x in self.reg.values():
+            if x["kind"] != "reversal": continue
+            o = self.reg.get(x["reverses"])
+            if o is not None and o["kind"] != "reversal" and self._ambito(o) == self._ambito(x): ok.add(x["reverses"])
+            else: huerf += 1
+        return ok, huerf
+
+    def huerfanas(self): return self._anulaciones()[1]
+
+    def vigentes(self):
+        """Ingreso reconocido: por (ámbito, cadena) se toma el NIVEL documental más avanzado (pedido<albarán<factura) y se SUMAN todos los documentos de ese nivel (facturas parciales);
+        el pedido no se suma si ya hay factura. Anulados excluidos; los pagos no son ingreso."""
+        anul, _ = self._anulaciones(); niveles = {}
+        for k, x in self.reg.items():
+            if x["kind"] in ("reversal", "payment") or k in anul: continue
+            ch = self._ambito(x) + (x["doc_chain_id"],)
+            niveles.setdefault(ch, {}).setdefault(x["kind"], []).append(x)
+        out = []
+        for d in niveles.values():
+            top = max(d, key=lambda kd: _RANK[kd]); out.extend(sorted(d[top], key=clave))
+        return out
+
+    def cobrado_cents(self):
+        """Cobros por (sistema, entidad, cuenta, cadena): suma de pagos parciales; no se cruza entre cuentas."""
+        c = {}
+        for x in self.reg.values():
+            if x["kind"] == "payment": k = (x["source_system"], x["legal_entity"], x["account"], x["doc_chain_id"]); c[k] = c.get(k, 0) + x["net_amount_cents"]
+        return c
+
+    def cobrado(self): return set(self.cobrado_cents())
 
 
 # ---------------------------------------------------------------------------------------------------- fuentes intercambiables
@@ -131,7 +178,7 @@ class Registro:
     """canal → fuente. Cualquier canal no registrado (o con fuente no válida) es NoConectada."""
     def __init__(self): self._f = {}
     def alta(self, canal, fuente):
-        if canal not in CANALES or not isinstance(fuente, FuenteCanal): raise ValueError("canal o fuente no válidos")
+        if canal not in taxonomia() or not isinstance(fuente, FuenteCanal): raise ValueError("canal o fuente no válidos")
         if getattr(fuente, "estado", "") == "real": raise PermissionError("fuentes reales fuera de alcance (NO-GO)")
         self._f[canal] = fuente
     def fuente(self, canal): return self._f.get(canal) or NoConectada()
@@ -140,55 +187,80 @@ class Registro:
 # ---------------------------------------------------------------------------------------------------- KPI y estados de datos
 def _filtro(f):
     f = dict(f or {}); canal = f.get("channel", CANAL_DEFECTO)
-    if canal not in CANALES: raise ValueError("canal fuera de taxonomía")
+    if not isinstance(canal, str) or canal not in taxonomia(): raise ValueError("canal fuera de taxonomía")
     return {"channel": canal, "subchannel": f.get("subchannel", ""), "division": f.get("division", "all"), "brand": f.get("brand", "all"),
-            "sku": f.get("sku", "all"), "country": f.get("country", "all"), "account": f.get("account", "all"),
+            "sku": f.get("sku", "all"), "country": f.get("country", "all"), "account": f.get("account", "all"), "currency": f.get("currency", "all"),
             "from": f.get("from", ""), "to": f.get("to", "")}
 
 
-def kpi(registro, filtros, cuentas_autorizadas=None):
-    """KPI del canal con DEFINICIONES y ESTADOS de datos. cuentas_autorizadas=None ⇒ sin restricción (admin); lista ⇒ solo esas cuentas."""
-    f = _filtro(filtros); fu = registro.fuente(f["channel"])
-    out = {"channel": f["channel"], "filtro": f, "estado": fu.estado, "origen": fu.estado, "definiciones": {
-        "ventas_netas": "suma de importes netos SIN IVA, en céntimos, del documento más avanzado de cada cadena pedido→albarán→factura; anulaciones restadas",
-        "coste": "COGS verificado; si falta en alguna línea es «no determinable» (None), no 0",
-        "contribucion": "ventas netas − coste; solo si el coste es determinable en TODAS las líneas"},
-        "ventas_netas_cents": None, "unidades": None, "coste_cents": None, "contribucion_cents": None, "lineas": 0, "cobradas": 0, "avisos": []}
-    if fu.estado == "no_conectado":
-        out["avisos"].append("no conectado: sin datos de este canal (no se muestran ventas ficticias)"); return out
-    lib = fu.libro(); rows = []
+def _filas(lib, f, cuentas):
+    rows = []
     for x in lib.vigentes():
         if x["channel"] != f["channel"]: continue
-        if cuentas_autorizadas is not None and x["account"] not in cuentas_autorizadas: continue
+        if cuentas is not None and x["account"] not in cuentas: continue
         if f["account"] != "all" and x["account"] != f["account"]: continue
         if f["subchannel"] and x["subchannel"] != f["subchannel"]: continue
-        if any(f[k] not in ("all", x[k]) for k in ("division", "brand", "sku", "country")): continue
+        if any(f[k] not in ("all", x[k]) for k in ("division", "brand", "sku", "country", "currency")): continue
         if (f["from"] and x["date"] < f["from"]) or (f["to"] and x["date"] > f["to"]): continue
         rows.append(x)
-    rev = {x["reverses"]: x for x in lib.reg.values() if x["kind"] == "reversal"}
+    return rows
+
+
+def _totales(rows, lib):
+    cob = lib.cobrado_cents(); cad = {(x["source_system"], x["legal_entity"], x["account"], x["doc_chain_id"]) for x in rows}
+    t = {"ventas_netas_cents": sum(x["net_amount_cents"] for x in rows), "unidades": sum(x["units"] for x in rows), "lineas": len(rows), "cobrado_cents": sum(cob.get(c, 0) for c in cad),
+         "cobradas": sum(1 for c in cad if cob.get(c, 0) > 0)}
+    con = [x for x in rows if x["cogs_cents"] is not None]
+    t["completitud_coste"] = round(len(con) / len(rows), 4)
+    if len(con) == len(rows): t["coste_cents"] = sum(x["cogs_cents"] for x in rows); t["margen_bruto_cents"] = t["ventas_netas_cents"] - t["coste_cents"]
+    else: t["coste_cents"] = None; t["margen_bruto_cents"] = None
+    return t
+
+
+def kpi(registro, filtros, cuentas_autorizadas=None):
+    """KPI del canal con DEFINICIONES, ESTADOS y PROCEDENCIA. Nunca suma monedas distintas (desglose por moneda). Distingue pedidos, ingreso reconocido y cobro.
+    Es MARGEN BRUTO (neto − COGS): NO incluye comisiones, logística, publicidad ni otros costes comerciales (declarados desconocidos)."""
+    f = _filtro(filtros); fu = registro.fuente(f["channel"])
+    out = {"channel": f["channel"], "filtro": f, "estado": fu.estado, "origen": fu.estado, "fuente": fu.estado, "definiciones": {
+        "pedidos": "importe neto de los pedidos (no es ingreso)",
+        "ventas_netas": "ingreso reconocido: neto SIN IVA, en céntimos, del documento más avanzado de cada cadena pedido→albarán→factura (facturas parciales se suman); anulaciones restadas",
+        "cobrado": "pagos registrados por cadena y cuenta (parciales sumados)",
+        "coste": "COGS verificado; si falta en alguna línea es «no determinable» (None), no 0",
+        "margen_bruto": "ventas netas − COGS; solo si el COGS es determinable en TODAS las líneas. NO es contribución: excluye comisiones, logística, publicidad y otros costes comerciales"},
+        "costes_no_incluidos": ["comisiones", "logística", "publicidad", "otros costes comerciales"],
+        "ventas_netas_cents": None, "pedidos_cents": None, "cobrado_cents": None, "unidades": None, "coste_cents": None, "margen_bruto_cents": None, "completitud_coste": None,
+        "actualizado_hasta": None, "lineas": 0, "cobradas": 0, "avisos": []}
+    if fu.estado == "no_conectado":
+        out["avisos"].append("no conectado: sin datos de este canal (no se muestran ventas ficticias)"); return out
+    lib = fu.libro(); rows = _filas(lib, f, cuentas_autorizadas)
     if not rows:
         out["estado"] = "sin_datos"; out["avisos"].append("sin datos para el filtro (no es cero)"); return out
-    out["lineas"] = len(rows); out["ventas_netas_cents"] = sum(x["net_amount_cents"] for x in rows); out["unidades"] = sum(x["units"] for x in rows)
-    falta = [x for x in rows if x["cogs_cents"] is None]
-    if falta:
-        out["estado"] = "incompleto"; out["avisos"].append("coste no determinable en %d línea(s): contribución no calculada" % len(falta))
-    else:
-        out["coste_cents"] = sum(x["cogs_cents"] for x in rows); out["contribucion_cents"] = out["ventas_netas_cents"] - out["coste_cents"]
-    cob = lib.cobrado(); out["cobradas"] = sum(1 for x in rows if (x["source_system"], x["legal_entity"], x["doc_chain_id"]) in cob)
+    out["actualizado_hasta"] = max(x["date"] for x in rows)
+    ped = {}
+    for x in lib.reg.values():
+        if x["kind"] == "order" and (cuentas_autorizadas is None or x["account"] in cuentas_autorizadas) and x["channel"] == f["channel"]:
+            if f["account"] in ("all", x["account"]) and f["currency"] in ("all", x["currency"]): ped[x["currency"]] = ped.get(x["currency"], 0) + x["net_amount_cents"]
+    monedas = sorted({x["currency"] for x in rows})
+    if len(monedas) > 1:
+        out["estado"] = "multi_moneda"; out["por_moneda"] = {m: _totales([x for x in rows if x["currency"] == m], lib) for m in monedas}; out["lineas"] = len(rows)
+        out["avisos"].append("varias monedas: no se suman; use el filtro de moneda o el desglose"); return out
+    t = _totales(rows, lib); out.update(t); out["moneda"] = monedas[0]; out["pedidos_cents"] = ped.get(monedas[0])
+    if t["margen_bruto_cents"] is None:
+        out["estado"] = "incompleto"; out["avisos"].append("coste no determinable en %d línea(s): margen bruto no calculado" % sum(1 for x in rows if x["cogs_cents"] is None))
     if out["estado"] == "simulacion": out["avisos"].append("SIMULACIÓN: datos sintéticos")
-    out["anulaciones_aplicadas"] = len(rev)
+    out["anulaciones_aplicadas"] = len(lib._anulaciones()[0]); out["anulaciones_huerfanas"] = lib.huerfanas()
     return out
 
 
-def exportar_agregado(registro, canal, cuentas_autorizadas=None):
-    """Exportación al SIC: SOLO agregados por canal/subcanal/división/marca/sku/país/mes/moneda. Sin ids de origen, sin documentos, sin PII."""
-    if canal not in CANALES: raise ValueError("canal fuera de taxonomía")
-    fu = registro.fuente(canal)
-    res = {"schema_version": SCHEMA_VERSION, "channel": canal, "estado": fu.estado, "filas": []}
-    if fu.estado == "no_conectado": return res
+def exportar_agregado(registro, canal, cuentas_autorizadas=None, filtros=None, consolidado=False):
+    """Exportación al SIC: SOLO agregados (canal/subcanal/división/marca/SKU/país/mes/MONEDA). Respeta cuenta y filtros: SIN cuenta concreta y sin `consolidado=True` no exporta nada;
+    `consolidado` agrega las cuentas AUTORIZADAS y se etiqueta. Sin ids de origen ni PII."""
+    f = _filtro(dict(filtros or {}, channel=canal)); fu = registro.fuente(canal)
+    res = {"schema_version": SCHEMA_VERSION, "channel": canal, "estado": fu.estado, "ambito": "consolidado" if consolidado else ("cuenta:" + f["account"] if f["account"] != "all" else "sin_ambito"), "filas": []}
+    if fu.estado == "no_conectado" or (f["account"] == "all" and not consolidado): return res
+    if consolidado: f["account"] = "all"
     g = {}
-    for x in fu.libro().vigentes():
-        if x["channel"] != canal or (cuentas_autorizadas is not None and x["account"] not in cuentas_autorizadas): continue
+    for x in _filas(fu.libro(), f, cuentas_autorizadas):
         k = (x["subchannel"], x["division"], x["brand"], x["sku"], x["country"], x["date"][:7], x["currency"])
         a = g.setdefault(k, [0, 0, 0, 0]); a[0] += x["net_amount_cents"]; a[1] += x["units"]
         if x["cogs_cents"] is None: a[3] += 1
@@ -202,17 +274,18 @@ def exportar_agregado(registro, canal, cuentas_autorizadas=None):
 
 # ---------------------------------------------------------------------------------------------------- caso de coworker con trazabilidad
 def caso_coworker(registro, filtros, minimo_lineas=3, cuentas_autorizadas=None):
-    """Caso de coworker sobre el KPI: regla explícita, ABSTENCIÓN con datos insuficientes, revisión humana obligatoria y traza reproducible.
-    No es aprendizaje autónomo ni entrenamiento de IA: es una regla determinista y auditable."""
+    """Caso de coworker sobre el KPI: regla explícita, ABSTENCIÓN con datos insuficientes/ambiguos, revisión humana obligatoria y traza reproducible.
+    Usa MARGEN BRUTO (no contribución). No es aprendizaje autónomo ni entrenamiento de IA: es una regla determinista y auditable."""
     k = kpi(registro, filtros, cuentas_autorizadas)
     traza = hashlib.sha256(json.dumps(k, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
-    caso = {"regla": "margen>=umbral", "entrada": {"canal": k["channel"], "estado": k["estado"], "lineas": k["lineas"]}, "traza": traza,
+    caso = {"regla": "margen_bruto>=umbral", "entrada": {"canal": k["channel"], "estado": k["estado"], "lineas": k["lineas"]}, "traza": traza,
             "revision_humana": True, "accion_automatica": False, "recomendacion": None, "motivo": None}
     if k["estado"] in ("no_conectado", "sin_datos"): caso["motivo"] = "abstención: " + k["estado"]; return caso
+    if k["estado"] == "multi_moneda": caso["motivo"] = "abstención: varias monedas (KPI ambiguo)"; return caso
     if k["lineas"] < minimo_lineas: caso["motivo"] = "abstención: datos insuficientes (<%d líneas)" % minimo_lineas; return caso
-    if k["contribucion_cents"] is None: caso["motivo"] = "abstención: coste no determinable"; return caso
-    m = k["contribucion_cents"] / k["ventas_netas_cents"] if k["ventas_netas_cents"] > 0 else None
+    if k["margen_bruto_cents"] is None: caso["motivo"] = "abstención: coste no determinable"; return caso
+    m = k["margen_bruto_cents"] / k["ventas_netas_cents"] if k["ventas_netas_cents"] > 0 else None
     if m is None: caso["motivo"] = "abstención: ventas netas no positivas"; return caso
-    caso["entrada"]["margen"] = round(m, 4)
+    caso["entrada"]["margen_bruto"] = round(m, 4)
     caso["recomendacion"] = "revisar_precio_o_coste" if m < 0.30 else "mantener"
-    caso["motivo"] = "margen %.1f%% %s umbral 30%%" % (m * 100, "<" if m < 0.30 else "≥"); return caso
+    caso["motivo"] = "margen bruto %.1f%% %s umbral 30%% (sin costes comerciales: no es contribución)" % (m * 100, "<" if m < 0.30 else "≥"); return caso

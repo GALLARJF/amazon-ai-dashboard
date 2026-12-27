@@ -103,6 +103,8 @@ jobs:
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/admin_e2e_011_test.py
       - name: "E2E en Chrome real (AHT-PRO-013): filtros División→Producto→Región→País→Periodo, cabecera, roles, alta interrumpida y bloqueo visual local"
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/dash_e2e_013_test.py
+      - name: "E2E en Chrome real (AHT-PRO-018): filtro de canal, escritorio y móvil, estados no conectado/simulación"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/canal_e2e_018_test.py
 
   imagen-docker:
     runs-on: ubuntu-latest

@@ -72,21 +72,14 @@
    "pattern": "^[A-Za-z0-9_.:\\-]{1,64}$"
   },
   "channel": {
-   "enum": [
-    "amazon",
-    "web-phivital",
-    "farmacias",
-    "parafarmacias",
-    "suplementos-herbolarios",
-    "gimnasios",
-    "distribuidores",
-    "b2b",
-    "otros"
-   ]
+   "type": "string",
+   "pattern": "^[a-z0-9\\-]{1,40}$",
+   "description": "Canal de la taxonomía CONFIGURABLE (contratos/canales_config; por defecto Amazon, Web propia, Farmacias…). Pertenencia a la taxonomía: validador semántico (no se puede fijar en un esquema estático)."
   },
   "subchannel": {
    "type": "string",
-   "description": "Marketplace/subcanal; vacío o uno de la taxonomía del canal (Amazon: ES, FR, DE, IT)"
+   "pattern": "^[A-Za-z0-9_\\-]{0,20}$",
+   "description": "Subcanal/marketplace de la taxonomía del canal (validador semántico)."
   },
   "division": {
    "enum": [
@@ -134,5 +127,6 @@
    "minimum": 0,
    "description": "COGS verificado; null = NO DETERMINABLE (nunca 0 por defecto)"
   }
- }
+ },
+ "description": "El esquema es CONDICIÓN NECESARIA (forma y tipos); el validador añade las reglas semánticas dependientes de configuración (canal/subcanal en la taxonomía, anulación con clave). Todo registro que el validador acepta cumple el esquema."
 }

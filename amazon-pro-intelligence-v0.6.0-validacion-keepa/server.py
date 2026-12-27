@@ -109,7 +109,7 @@ def validate_dash_context(c, allowed_products=None, server_scope=None, server_mo
     elif prod != "all" and (allowed_products is None or prod not in allowed_products): return None, "producto no autorizado"
     o["product"] = prod
     ch = c.get("channel", CH18.CANAL_DEFECTO)   # PRO-018: canal contextual; por defecto Amazon (alcance original); lista blanca de la taxonomía
-    if ch not in CH18.CANALES: return None, "canal fuera de taxonomía"
+    if ch not in CH18.taxonomia(): return None, "canal fuera de taxonomía"
     o["channel"] = ch
     d = {}
     for k in ("from", "to"):
@@ -685,18 +685,19 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "cuenta no autorizada"}, 403)
             auth = None if s["role"] == "admin" else list(s.get("accounts") or [])
             ch = (q.get("channel") or [CH18.CANAL_DEFECTO])[0]
-            if ch not in CH18.CANALES:
+            if ch not in CH18.taxonomia():
                 return self._json({"error": "canal fuera de taxonomía"}, 400)
             if path == "/api/v18/canales":
-                return self._json({"default": CH18.CANAL_DEFECTO, "canales": {k: {"l": v["l"], "tipo": v["tipo"], "sub": v["sub"], "estado": reg.fuente(k).estado} for k, v in CH18.CANALES.items()}, "crm": "no_conectado"})
+                return self._json({"default": CH18.CANAL_DEFECTO, "canales": {k: {"l": v["l"], "tipo": v["tipo"], "sub": v["sub"], "estado": reg.fuente(k).estado} for k, v in CH18.taxonomia().items()}, "crm": "no_conectado"})
             flt = {"channel": ch, "account": acct}
-            for k in ("subchannel", "division", "brand", "sku", "country", "from", "to"):
+            for k in ("subchannel", "division", "brand", "sku", "country", "currency", "from", "to"):
                 v = (q.get(k) or [None])[0]
                 if v is not None:
                     if not isinstance(v, str) or len(v) > 64: return self._json({"error": "filtro no válido"}, 400)
                     flt[k] = v
             if path == "/api/v18/kpi": return self._json(CH18.kpi(reg, flt, auth))
-            if path == "/api/v18/export": return self._json(CH18.exportar_agregado(reg, ch, auth))
+            if path == "/api/v18/export":   # ámbito EXPLÍCITO: la cuenta seleccionada (por defecto) o «consolidado» de las cuentas autorizadas; filtros siempre respetados
+                return self._json(CH18.exportar_agregado(reg, ch, auth, filtros=flt, consolidado=(q.get("scope") or [""])[0] == "consolidado"))
             return self._json(CH18.caso_coworker(reg, flt, cuentas_autorizadas=auth))
         if path.startswith(("/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")):
             s = self._sess()

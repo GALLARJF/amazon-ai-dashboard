@@ -221,6 +221,28 @@
    "net_amount_cents": -300000,
    "cogs_cents": null,
    "reverses": "MOCK-ERP|AHT-SL|D-1|1"
+  },
+  {
+   "schema_version": "1",
+   "source_system": "MOCK-ERP",
+   "legal_entity": "AHT-SL",
+   "source_transaction_id": "W-2",
+   "source_line_id": "1",
+   "version": 1,
+   "kind": "invoice",
+   "doc_chain_id": "W-2",
+   "account": "phivital-pendiente",
+   "channel": "web-phivital",
+   "subchannel": "",
+   "division": "phivital",
+   "brand": "PHIVITAL",
+   "sku": "SKU-C",
+   "country": "ES",
+   "date": "2026-11-06",
+   "currency": "EUR",
+   "units": 5,
+   "net_amount_cents": 40000,
+   "cogs_cents": 15000
   }
  ]
 }
