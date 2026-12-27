@@ -17,7 +17,7 @@
 2. Rama de despliegue protegida, sin force-push; el SHA exacto, sin commits adicionales (procedimiento 006 §1).
 3. `python tools/comprobar_despliegue.py antes --plantilla <PLANTILLA> --sha <SHA> --rama <RAMA> --cabeza-rama <ls-remote> --leido-en <ISO UTC>` → debe pasar.
 4. **Verificar el modo efectivo** (006 §0.2, solo lectura): STAGING sí/no, MFA, `AMAZON_PRO_CANALES_MOCK` AUSENTE (v18 apagado), `AMAZON_PRO_LIVE_SPAPI` AUSENTE. No introducir variables por suposición.
-5. Rollback preparado: SHA anterior (`ccc47a9`) anotado; **copia cifrada** (`tools/copia_externa.py create …`, SHA-256 anotado) y prueba de restauración en LOCAL (nunca en Frankfurt).
+5. Rollback preparado: retorno = **`b63005372c1add9c7dcb128d2bc2218c03305695`** (SHA realmente live) anotado; **copia cifrada** (`tools/copia_externa.py create …`, SHA-256 anotado) y prueba de restauración en LOCAL (nunca en Frankfurt).
 
 ## 2. Despliegue (SOLO con autorización expresa de José)
 Servicio EXISTENTE, sin crear ni duplicar. Solo con autorización expresa de José y tras cumplir §1:
