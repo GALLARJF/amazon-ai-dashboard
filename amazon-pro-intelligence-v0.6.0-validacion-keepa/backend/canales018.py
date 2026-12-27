@@ -36,9 +36,10 @@ def taxonomia():
     ruta = os.environ.get("AMAZON_PRO_CANALES_CONFIG")
     if not ruta: return CANALES_DEFECTO
     try:
-        mt = os.path.getmtime(ruta)
+        raw = open(ruta, "rb").read(65536)  # clave de caché = CONTENIDO (la resolución de mtime en Windows es gruesa)
+        mt = hash(raw)
         if _CACHE[0] == (ruta, mt): return _CACHE[1]
-        c = json.load(open(ruta, encoding="utf-8"))["canales"]
+        c = json.loads(raw.decode("utf-8"))["canales"]
         if not isinstance(c, dict) or CANAL_DEFECTO not in c or len(c) > 64: raise ValueError
         for k, v in c.items():
             if not isinstance(k, str) or not re.fullmatch(r"[a-z0-9\-]{1,40}", k) or not isinstance(v, dict) or set(v) != {"l", "tipo", "sub"}: raise ValueError
