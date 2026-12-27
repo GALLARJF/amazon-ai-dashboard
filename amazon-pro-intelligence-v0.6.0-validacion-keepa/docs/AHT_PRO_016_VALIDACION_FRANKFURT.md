@@ -64,3 +64,5 @@ La referencia a Oregón de este documento venía de `docs/MATRIZ_FRANKFURT.md` (
 - **SHA**: el staging Frankfurt consta con `ccc47a9`; los candidatos (PR #22–#27) NO están desplegados. La reconciliación SHA real se hace con `tools/comprobar_despliegue.py antes/despues` y `tools/validacion_frankfurt_016.py` (solo lectura) cuando José los ejecute o autorice contra una URL concreta.
 
 **Qué se corrige:** antes se leía «región = Oregón» para todo; ahora: staging = Frankfurt (documentado, no verificado), producción = último dato Oregón (no verificado). Ninguna afirmación se basa en pruebas remotas realizadas en esta sesión (NO PROBADO).
+
+**Actualización 27/12 (consulta de solo lectura al proveedor aportada por ChatGPT, comentario 8117678949):** el staging Frankfurt existente está activo (Auto-Deploy OFF, `/data`, `/healthz`) y su SHA realmente live es **`b63005372c1add9c7dcb128d2bc2218c03305695`** (ONBOARDING-012); sustituye al `ccc47a9` citado arriba. Sigue sin verificarse desde esta sesión (NO PROBADO por Claude).
