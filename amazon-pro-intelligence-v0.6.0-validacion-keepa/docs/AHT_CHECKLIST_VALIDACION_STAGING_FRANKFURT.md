@@ -10,7 +10,7 @@
 - Región real y servicios existentes: ver `AHT_PRO_016_VALIDACION_FRANKFURT.md` §3-bis.
 
 ## 1. Antes (solo lectura) — PRERREQUISITOS OBLIGATORIOS (sin ellos: NO-GO)
-0. **Copia cifrada ACTUAL de la BD de ESTE staging** (`/data`) con `tools/copia_externa.py create …`, SHA-256 anotado, y **restauración verificada en LOCAL** (nunca en Frankfurt). Estado: **PENDIENTE**.
+0. (Procedimiento paso a paso y qué requiere al titular: `docs/AHT_PROCEDIMIENTO_RESPALDO_CIFRADO_STAGING.md`.) **Copia cifrada ACTUAL de la BD de ESTE staging** (`/data`) con `tools/copia_externa.py create …`, SHA-256 anotado, y **restauración verificada en LOCAL** (nunca en Frankfurt). Estado: **PENDIENTE**.
 0b. **Modo efectivo** verificado en solo lectura (valores reales, incluidos grupos heredados): `AMAZON_PRO_LIVE_SPAPI` y `AMAZON_PRO_CANALES_MOCK` ausentes/apagados. Estado: **PENDIENTE**.
 0c. Confirmar el método de despliegue al SHA exacto (ver §2). Estado: **PENDIENTE**.
 1. Anotar hora UTC y `git ls-remote origin refs/heads/<rama>`; el SHA debe coincidir con el aprobado y con CI 4/4 verde.
