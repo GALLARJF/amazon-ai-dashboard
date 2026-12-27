@@ -26,7 +26,7 @@ Leyenda: 👤 = lo hace **José/titular** (credenciales, MFA, clave privada, cus
 
 ## E. Verificación LOCAL de restauración (👤 en el equipo del custodiante; nunca en Frankfurt)
 1. `python tools/copia_externa.py restore --archive <ruta>.aht --db <NUEVA_RUTA>/restaurada.db --key custodia_privada.pem --sha256 <SHA256_anotado>` → pide la frase; debe devolver `{'integridad': True, 'filas_auditoria': N}`.
-2. `python tools/verificar_migracion.py <NUEVA_RUTA>/restaurada.db` y `sqlite3 … "select count(*) from sessions"` = 0.
+2. `restore` ya ejecuta la verificación de integridad (`respaldo100.verificar`). Comprobación adicional: `python -c "import sqlite3;c=sqlite3.connect('<NUEVA_RUTA>/restaurada.db');print(c.execute('pragma integrity_check').fetchone(), c.execute('select count(*) from sessions').fetchone())"` ⇒ `('ok',) (0,)`. (`verificar_migracion.py` es para la migración con manifiesto y clave maestra: no se usa aquí.)
 3. Registrar solo: SHA-256, bytes, `integridad: True`, nº de filas de auditoría, fecha/hora y SO. Borrar la BD restaurada si no se necesita.
 4. Prueba negativa recomendada (sintética): SHA-256 alterado ⇒ rechazo «el SHA-256 del archivo no coincide».
 
