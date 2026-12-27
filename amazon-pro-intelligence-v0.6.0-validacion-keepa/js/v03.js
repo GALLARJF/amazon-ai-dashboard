@@ -41,11 +41,16 @@
     if (!lockUi.mo) { lockUi.mo = new MutationObserver(() => { clearTimeout(lockUi.t); lockUi.t = setTimeout(apply, 30); }); lockUi.mo.observe(document.body, { childList: true, subtree: true }); }
     apply();
   }
+  // PRO-018: canales (solo lectura, mock; 403 si no está habilitado ⇒ solo Amazon). Nunca bloquea el dashboard.
+  async function loadCanal18() { root.CANAL18 = null; if (!V.account) return; const pedida = V.account; let r = null; try { r = await api('GET', '/api/v18/canales?account=' + encodeURIComponent(pedida)); } catch (e) { r = null; } if (V.account !== pedida) return;
+    root.CANAL18 = r && r.ok ? { ok: true, acct: pedida, def: r.j.default, canales: r.j.canales || {} } : { ok: false, acct: pedida }; if (root.DASH7) root.DASH7.render(); }
+  async function kpiCanal18(canal) { if (!V.account || !canal || canal === 'amazon') return null; let r = null; try { r = await api('GET', '/api/v18/kpi?account=' + encodeURIComponent(V.account) + '&channel=' + encodeURIComponent(canal)); } catch (e) { r = null; } return r && r.ok ? r.j : null; }
+  root.loadCanal18 = loadCanal18; root.kpiCanal18 = kpiCanal18;
   async function loadCat13() { root.CAT13 = null; if (!V.account) return; const pedida = V.account; const r = await api('GET', '/api/v13/catalogo?account=' + encodeURIComponent(pedida)); if (V.account !== pedida) return;   /* 014: respuesta de una cuenta ya abandonada (cambio rápido): se descarta */
     root.CAT13 = r.ok ? { ok: true, acct: pedida, products: r.j.products || [], scope: r.j.scope } : { ok: false, acct: pedida, status: r.status }; }
   async function boot() {
     const a = await api('GET', '/api/accounts'); V.accounts = a.j.accounts || []; V.account = (V.accounts.find((x) => x.id === V.account) || V.accounts.find((x) => !['activcore-eu', 'catalogo-aht', 'sintetico-primera-llamada'].includes(x.id)) || V.accounts[0] || {}).id || null;
-    const s = await api('GET', '/api/ai/status'); V.ai = s.j; V.usage = null; if (V.role === 'admin') { const u = await api('GET', '/api/ai/usage'); V.usage = u.ok ? u.j : null; } renderSession(); await loadCat13(); await refreshAll();
+    const s = await api('GET', '/api/ai/status'); V.ai = s.j; V.usage = null; if (V.role === 'admin') { const u = await api('GET', '/api/ai/usage'); V.usage = u.ok ? u.j : null; } renderSession(); await loadCat13(); await loadCanal18(); await refreshAll();
   }
   async function refreshAll() { if (!acct()) return renderAll(); await Promise.all([loadDossiers(), loadCw(), loadNews()]); renderAll(); }
   async function loadSynth() { V.synth = null; const a = (V.accounts || []).find((x) => x.id === 'sintetico-primera-llamada'); if (!a) return; const r = await api('GET', `/api/records?account=${a.id}&kind=dossier`); const d = (r.j.records || [])[0]; if (d) V.synth = { account: a.id, id: d.id, name: d.data.name, origin: d.data.origin }; }
@@ -251,7 +256,7 @@
   function vigilarSesion() { if (vigilando) return; vigilando = true; setInterval(comprobarSesion, 60000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') comprobarSesion(); }); window.addEventListener('focus', comprobarSesion); }
   document.addEventListener('change', async (e) => {   // selector de cuenta (administración o selector acotado de no-admin): solo cuentas devueltas por el servidor según ACL
     if (!e.target || e.target.id !== 'acSel') return; if (!(V.accounts || []).some((a) => a.id === e.target.value)) return;
-    V.account = e.target.value; V.dossierId = null; V.chat = []; await loadCat13(); await refreshAll(); renderSession(); if (root.DASH7) root.DASH7.render();
+    V.account = e.target.value; V.dossierId = null; V.chat = []; await loadCat13(); await loadCanal18(); await refreshAll(); renderSession(); if (root.DASH7) root.DASH7.render();
   });
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });   // atrás/adelante tras cerrar sesión: nunca mostrar la copia en caché de la app
   document.addEventListener('DOMContentLoaded', async () => {
