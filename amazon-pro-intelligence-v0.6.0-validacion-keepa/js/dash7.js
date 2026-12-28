@@ -102,7 +102,7 @@
   function shell() {   // el esqueleto (incluido el chat con su borrador y su estado de pantalla completa) se crea UNA vez; los filtros solo actualizan sus zonas
     const el = $('#dash7'); if (!el || el.dataset.built) return; el.dataset.built = '1';
     el.innerHTML = `<div class="filt7" id="filt7"></div><p class="ch7" id="ch7" role="status" aria-live="polite" hidden></p>
-      <div class="grid7"><section class="mid7" aria-label="Indicadores"><div class="kg7" id="kg7"></div>
+      <div class="grid7"><section class="mid7" aria-label="Indicadores"><div class="kg7" id="kg7"></div><article class="k7 inv7" id="inv7" data-k="inventario" aria-live="polite"></article>
         <article class="k7 wide"><h4><i class="ki7" aria-hidden="true">◔</i>Distribución de las ventas netas</h4><div id="dn7w"></div></article></section>
         <aside class="side7"><article class="card7 noti7"><h4><i class="ki7 bell" aria-hidden="true">!</i>Notificaciones del Director IA</h4><div id="n7"></div></article>
           <article class="card7 chat7" id="chat7card"><div class="ch7h"><h4><i class="ki7 brain" aria-hidden="true">◍</i>Director IA Amazon</h4><span id="c7Ctx" class="c7ctx"></span><button type="button" id="c7Full" class="ro-ok ic7" aria-label="Pantalla completa" title="Pantalla completa">⛶</button></div><div id="c7Log" class="c7log" aria-live="polite"></div>
@@ -113,11 +113,28 @@
     shell(); if (!$('#dash7') || L6) return; const isDemo = demo(), c = isDemo ? D().compute(F) : null;
     $('#rot7').innerHTML = `<div class="rot7 ${isDemo ? 'demo' : 'real'}" role="note"><b>${isDemo ? 'DEMO · DATOS FICTICIOS' : 'DATOS DE AHT'}</b><span>${isDemo ? 'Datos simulados · Ejemplo coherente y aislado. No representa resultados de AHT. Los 15 productos son genéricos con reparto fijo, el IVA es 21 % en todos los países, las series tienen forma fija y un rango personalizado se prorratea: NO son ventas observadas.' : 'Sin datos: aún no hay fuente de ventas conectada a este dashboard (pendiente). No se muestra nada inventado.'}</span></div>`;
     const act = document.activeElement && document.activeElement.id; $('#filt7').innerHTML = filtersHtml(); if (act && /^f7/.test(act)) { const n = document.getElementById(act); if (n) n.focus(); }
-    chanPanel();
+    chanPanel(); invCard();
     if (F.channel !== 'amazon') { $('#kg7').innerHTML = '<p class="muted" role="status" id="kg7ch">Los indicadores del panel son de Amazon. Para el canal seleccionado solo se muestra el estado y los totales de su fuente (arriba).</p>'; $('#dn7w').innerHTML = ''; $('#c7Ctx').textContent = ctxText(); notifs(); roHint(); chatLog(); return; }
     $('#kg7').innerHTML = kpiHtml(c, isDemo);
     $('#dn7w').innerHTML = c && c.empty ? '<p class="muted" role="status">' + (c.error ? 'Sin datos: ' + esc(c.error) + '.' : 'Sin datos: la combinación de filtros no tiene ventas.') + '</p>' : donut(c);
     $('#c7Ctx').textContent = ctxText(); notifs(); roHint(); chatLog();
+  }
+  // PRO-019 · Tarjeta permanente «Unidades en inventario» (solo lectura). Sin filtro de producto = suma del DISPONIBLE de los SKU autorizados; con producto = su disponible. Desconocido ≠ 0.
+  let ISEQ = 0, IDET = false;
+  async function invCard() {
+    const el = $('#inv7'); if (!el) return; const my = ++ISEQ, nf2 = (n) => Number(n).toLocaleString('es-ES');
+    const h = (v, extra) => `<header class="kh7"><i class="ki7" aria-hidden="true">▤</i><h4>Unidades en inventario</h4></header><div class="v7" id="inv7v">${v}</div>${extra || ''}`;
+    if (!(root.inv19 && root.V03 && root.V03.V && root.V03.V.account)) { el.innerHTML = h('Sin datos', '<small>Inventario no conectado (no es 0)</small>'); return; }
+    const pr = F.product && F.product !== 'all' ? '&product=' + encodeURIComponent(F.product) : '';
+    const [t, pl] = await Promise.all([root.inv19('inventario', pr), root.inv19('plan', '')]); if (my !== ISEQ) return;
+    if (!t) { el.innerHTML = h('Sin datos', '<small>Inventario no conectado (no es 0)</small>'); return; }
+    const v = t.unidades == null ? 'Sin datos' : nf2(t.unidades), al = pl && pl.plan ? pl.plan.flatMap((x) => x.alertas || []) : [], crit = al.some((a) => a.nivel === 'critica');
+    const b = t.desglose ? `<small>Reservado ${nf2(t.desglose.reservado)} · En tránsito ${nf2(t.desglose.en_transito)} · No disponible ${nf2(t.desglose.no_disponible)}</small>` : '';
+    el.innerHTML = h(esc(v), `${b}<small id="inv7c">Corte: ${esc(String(t.corte).replace('T', ' '))} · ${esc(t.aviso || '')}</small>` + (al.length ? `<small class="inv7a ${crit ? 'crit' : ''}" role="status">${crit ? 'Alerta CRÍTICA de reposición' : 'Alerta anticipada de reposición'} · solo recomendación, sin pedidos automáticos</small>` : '') +
+      `<button type="button" id="inv7b" class="ro-ok" aria-expanded="false">Ver detalle (lote · ubicación)</button><div id="inv7d" hidden></div>`);
+    $('#inv7b').addEventListener('click', async (ev) => { const d = $('#inv7d'); if (!d.hidden) { d.hidden = true; ev.target.setAttribute('aria-expanded', 'false'); return; } d.hidden = false; ev.target.setAttribute('aria-expanded', 'true'); d.textContent = 'Consultando…';
+      const r = await root.inv19('inventario/detalle', pr); if (!r) { d.textContent = 'Sin datos de detalle.'; return; }
+      d.innerHTML = '<table class="t"><thead><tr><th>Artículo</th><th>Lote</th><th>Ubicación</th><th>Disp.</th><th>Res.</th><th>Trán.</th><th>No disp.</th><th>Caduca</th></tr></thead><tbody>' + (r.detalle || []).map((x) => `<tr><td>${esc(x.item)}</td><td>${esc(x.lot)}</td><td>${esc(x.location)}</td><td>${nf2(x.disponible)}</td><td>${nf2(x.reservado)}</td><td>${nf2(x.en_transito)}</td><td>${nf2(x.no_disponible)}</td><td>${esc(x.expiry || '—')}</td></tr>`).join('') + '</tbody></table>'; });
   }
   function roHint() { const V = root.V03 && root.V03.V, ro = document.body.classList.contains('staging') || (V && V.viewer) || document.getElementById('envBanner'); const h = $('#c7Ro'); if (h) h.hidden = !ro; }
   let NSEQ = 0;
