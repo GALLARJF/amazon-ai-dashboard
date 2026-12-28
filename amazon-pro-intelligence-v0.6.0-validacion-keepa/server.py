@@ -92,7 +92,7 @@ def validate_dash_context(c, allowed_products=None, server_scope=None, server_mo
     el producto no demo debe pertenecer al catálogo AUTORIZADO de la sesión (`allowed_products`), los ids demo-* solo en modo demo; `scope` y `mode` los DERIVA EL SERVIDOR
     (`server_scope`, `server_mode`): lo que envíe el cliente se valida como texto pero se descarta."""
     import re as _re, datetime as _dt
-    keys = {"line", "sub", "region", "country", "period", "product", "from", "to", "gran", "scope", "mode"}
+    keys = {"line", "sub", "region", "country", "period", "product", "from", "to", "gran", "scope", "mode", "channel"}
     if not isinstance(c, dict) or set(c) - keys: return None, "campos no permitidos"
     if any(not isinstance(v, str) for v in c.values()): return None, "los valores deben ser texto"
     o = {"line": c.get("line", "all"), "sub": c.get("sub", "all"), "region": c.get("region", "all"), "country": c.get("country", "all"), "period": c.get("period", "mes")}
@@ -108,6 +108,9 @@ def validate_dash_context(c, allowed_products=None, server_scope=None, server_mo
         if o["line"] not in ("all", prod.split("-")[1]): return None, "producto incompatible con la división"
     elif prod != "all" and (allowed_products is None or prod not in allowed_products): return None, "producto no autorizado"
     o["product"] = prod
+    ch = c.get("channel", CH18.CANAL_DEFECTO)   # PRO-018: canal contextual; por defecto Amazon (alcance original); lista blanca de la taxonomía
+    if ch not in CH18.taxonomia(): return None, "canal fuera de taxonomía"
+    o["channel"] = ch
     d = {}
     for k in ("from", "to"):
         v = c.get(k, "")
@@ -127,6 +130,23 @@ def validate_dash_context(c, allowed_products=None, server_scope=None, server_mo
     o["mode"] = server_mode if server_mode in ("demo", "real") else "demo"
     o["scope"] = str(server_scope or "")[:80]
     return o, None
+
+
+import json as _json18
+from backend import canales018 as CH18
+_CH18_REG = [None]
+
+
+def _registro_canales():
+    """PRO-018: registro de fuentes de canal. FAIL-CLOSED: solo con AMAZON_PRO_CANALES_MOCK=1 (y fuera del modo real) hay fuente mock sintética; todo lo demás es NoConectada."""
+    if os.environ.get("AMAZON_PRO_CANALES_MOCK") != "1" or not STAGING: return None
+    if _CH18_REG[0] is None:
+        fx = _json18.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "contratos", "canales_v1_fixture_sintetico.json"), encoding="utf-8"))["registros"]
+        reg = CH18.Registro()
+        for ch in ("amazon", "web-propia", "distribucion-b2b"):
+            reg.alta(ch, CH18.FuenteMock([x for x in fx if x["channel"] == ch], habilitada=True))
+        _CH18_REG[0] = reg
+    return _CH18_REG[0]
 
 
 class Blocked(Exception):
@@ -653,6 +673,32 @@ class H(BaseHTTPRequestHandler):
             if s["role"] == "admin" or st.can_access(s, "catalogo-aht"):   # el catálogo es global de AHT: solo con ACL sobre «catalogo-aht» (o admin); sin asignación producto↔cuenta no se amplía ningún alcance
                 prods = [{"id": p["id"], "name": p.get("name") or p["id"], "division": DIV.get(p.get("category"), "sin-division")} for p in APP["catalog"].list(include_archived=False)]
             return self._json({"account": acct, "products": prods, "scope": "catalogo-aht" if prods else "sin-catalogo-autorizado"})
+        if path in ("/api/v18/canales", "/api/v18/kpi", "/api/v18/export", "/api/v18/caso"):   # PRO-018: multicanal, SOLO mock sintético, solo lectura, deshabilitado por defecto
+            s = self._sess()
+            if not s:
+                return
+            reg = _registro_canales()
+            if reg is None:
+                return self._json({"error": "multicanal no habilitado (mock desactivado)"}, 403)
+            acct = (q.get("account") or [None])[0]
+            if not acct or not st.can_access(s, acct):
+                return self._json({"error": "cuenta no autorizada"}, 403)
+            auth = None if s["role"] == "admin" else list(s.get("accounts") or [])
+            ch = (q.get("channel") or [CH18.CANAL_DEFECTO])[0]
+            if ch not in CH18.taxonomia():
+                return self._json({"error": "canal fuera de taxonomía"}, 400)
+            if path == "/api/v18/canales":
+                return self._json({"default": CH18.CANAL_DEFECTO, "canales": {k: {"l": v["l"], "tipo": v["tipo"], "sub": v["sub"], "estado": reg.fuente(k).estado} for k, v in CH18.taxonomia().items()}, "crm": "no_conectado"})
+            flt = {"channel": ch, "account": acct}
+            for k in ("subchannel", "division", "brand", "sku", "country", "currency", "from", "to"):
+                v = (q.get(k) or [None])[0]
+                if v is not None:
+                    if not isinstance(v, str) or len(v) > 64: return self._json({"error": "filtro no válido"}, 400)
+                    flt[k] = v
+            if path == "/api/v18/kpi": return self._json(CH18.kpi(reg, flt, auth))
+            if path == "/api/v18/export":   # ámbito EXPLÍCITO: la cuenta seleccionada (por defecto) o «consolidado» de las cuentas autorizadas; filtros siempre respetados
+                return self._json(CH18.exportar_agregado(reg, ch, auth, filtros=flt, consolidado=(q.get("scope") or [""])[0] == "consolidado"))
+            return self._json(CH18.caso_coworker(reg, flt, cuentas_autorizadas=auth))
         if path.startswith(("/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")):
             s = self._sess()
             if not s:

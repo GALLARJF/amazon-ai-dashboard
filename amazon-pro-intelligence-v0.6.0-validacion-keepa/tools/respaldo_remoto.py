@@ -179,8 +179,11 @@ def descargar(s, carpeta):
     try: c, d, h = s.pedir("GET", "/api/v07/respaldo")
     except (OSError, http.client.HTTPException, ValueError) as e: raise SystemExit("descarga interrumpida (%s): no se ha guardado nada" % type(e).__name__)
     if c != 200: raise SystemExit("el servidor rechazó la descarga (%s): ¿es administrador?" % c)
-    sha = h.get("X-Backup-SHA256", "")
-    if hashlib.sha256(d).hexdigest() != sha: raise SystemExit("hash distinto: descarga dañada, no se guarda")
+    # Los nombres de cabecera HTTP no distinguen mayúsculas (RFC 9110) y un proxy/HTTP2 los reenvía en minúscula: búsqueda insensible, SIN relajar la comprobación
+    sha = next((v for k, v in h.items() if k.lower() == "x-backup-sha256"), "").strip().lower()
+    diag = "[diagnóstico sin datos: %d bytes; cabeceras recibidas (solo nombres): %s; content-encoding=%s]" % (len(d), ",".join(sorted(k.lower() for k in h)), next((v for k, v in h.items() if k.lower() == "content-encoding"), "-"))
+    if not sha: raise SystemExit("falta la cabecera X-Backup-SHA256 en la respuesta: no se puede verificar la descarga, no se guarda " + diag)
+    if not re.fullmatch(r"[0-9a-f]{64}", sha) or hashlib.sha256(d).hexdigest() != sha: raise SystemExit("hash distinto: descarga dañada, no se guarda " + diag)
     limpio = depurar_en_memoria(d); del d   # ANTES de tocar el disco: en el disco solo entra la copia ya depurada
     carpeta = _preparar_carpeta(carpeta)
     nombre = "respaldo_%s_%s.db" % (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), uuid.uuid4().hex[:8]); final = os.path.join(carpeta, nombre)
