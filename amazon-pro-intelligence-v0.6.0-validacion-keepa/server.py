@@ -132,7 +132,7 @@ def validate_dash_context(c, allowed_products=None, server_scope=None, server_mo
     return o, None
 
 
-import json as _json18
+import json as _json18, datetime as _datetime
 from backend import canales018 as CH18
 _CH18_REG = [None]
 
@@ -147,6 +147,22 @@ def _registro_canales():
             reg.alta(ch, CH18.FuenteMock([x for x in fx if x["channel"] == ch], habilitada=True))
         _CH18_REG[0] = reg
     return _CH18_REG[0]
+
+
+from backend import inventario019 as INV19, crm019 as CRM19
+_P19 = [None]
+
+
+def _estado_pro19():
+    """PRO-019: inventario + CRM mock. FAIL-CLOSED: solo con AMAZON_PRO_INVENTARIO_MOCK=1 y STAGING; si no ⇒ None (403). Datos 100 % sintéticos, en memoria, sin red."""
+    if os.environ.get("AMAZON_PRO_INVENTARIO_MOCK") != "1" or not STAGING: return None
+    if _P19[0] is None:
+        cta = os.environ.get("AMAZON_PRO_INVENTARIO_CUENTA", "catalogo-aht")   # cuenta a la que pertenecen los datos SINTÉTICOS (el resto de cuentas no ve nada: aislamiento)
+        if not re.fullmatch(r"[A-Za-z0-9_.:\-]{1,64}", cta): cta = "catalogo-aht"
+        L, ventas, cfg = INV19.escenario_sintetico(cta, variante="alerta" if os.environ.get("AMAZON_PRO_INVENTARIO_ESCENARIO") == "alerta" else "base"); crm = CRM19.CRMMock(habilitado=True)
+        for r in CRM19.crm_escenario(cta): crm.ingerir(r)
+        _P19[0] = {"ledger": L, "ventas": ventas, "cfg": cfg, "crm": crm, "corte": "2026-12-28T23:59"}
+    return _P19[0]
 
 
 class Blocked(Exception):
@@ -699,6 +715,49 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/v18/export":   # ámbito EXPLÍCITO: la cuenta seleccionada (por defecto) o «consolidado» de las cuentas autorizadas; filtros siempre respetados
                 return self._json(CH18.exportar_agregado(reg, ch, auth, filtros=flt, consolidado=(q.get("scope") or [""])[0] == "consolidado"))
             return self._json(CH18.caso_coworker(reg, flt, cuentas_autorizadas=auth))
+        if path in ("/api/v19/inventario", "/api/v19/inventario/detalle", "/api/v19/plan", "/api/v19/crm/kpi", "/api/v19/crm/estados", "/api/v19/crm/dimensiones"):   # PRO-019: inventario + CRM mock, SOLO lectura, sintético, deshabilitado por defecto
+            s = self._sess()
+            if not s:
+                return
+            e19 = _estado_pro19()
+            if e19 is None:
+                return self._json({"error": "inventario/CRM no habilitados (mock desactivado)"}, 403)
+            acct = (q.get("account") or [None])[0]
+            if not acct or not st.can_access(s, acct):
+                return self._json({"error": "cuenta no autorizada"}, 403)
+            auth = [acct] if s["role"] == "admin" else [a for a in (s.get("accounts") or []) if a == acct]   # ACL: SOLO la cuenta consultada (nunca el consolidado de otras cuentas)
+            g19 = {}
+            for k in ("product", "channel", "region", "provincia", "localidad", "vendedor_ref", "cliente_ref", "estado", "subchannel", "division", "country", "from", "to", "location", "lot"):
+                v = (q.get(k) or [None])[0]
+                if v is not None:
+                    if not isinstance(v, str) or len(v) > 64 or not re.fullmatch(r"[A-Za-z0-9_.:\-]*", v): return self._json({"error": "filtro no válido"}, 400)
+                    g19[k] = v
+            corte = (q.get("cutoff") or [e19["corte"]])[0]
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?", corte or ""): return self._json({"error": "fecha de corte no válida"}, 400)
+            try: _datetime.date.fromisoformat(corte[:10])
+            except ValueError: return self._json({"error": "fecha de corte no válida"}, 400)
+            skus = list(e19["cfg"]["skus"])
+            if path == "/api/v19/inventario":
+                cat = sorted(set(skus) | ({p["id"] for p in APP["catalog"].list(include_archived=False)} if (s["role"] == "admin" or st.can_access(s, "catalogo-aht")) else set()))
+                t = INV19.tarjeta_unidades(e19["ledger"], corte, auth, g19.get("product"), cat)
+                t["solo_lectura"] = True; t["etiqueta_demo"] = "SIMULACIÓN"; return self._json(t)
+            if path == "/api/v19/inventario/detalle":
+                r = e19["ledger"].saldo(corte, auth, item=g19.get("product"), ubicacion=g19.get("location"), lote=g19.get("lot"))
+                r["detalle"] = [x for x in r["detalle"] if x["item"] in skus]; return self._json({"corte": corte, "detalle": r["detalle"], "solo_lectura": True})
+            if path == "/api/v19/plan":
+                return self._json({"plan": INV19.planificar(e19["ledger"], e19["ventas"], e19["cfg"], corte, auth), "solo_lectura": True, "accion_automatica": False})
+            if path == "/api/v19/crm/dimensiones":
+                ch = g19.get("channel", "web-propia")
+                if ch not in CRM19.CANALES_CRM: return self._json({"error": "canal no alimentado por el CRM"}, 400)
+                return self._json(e19["crm"].dimensiones(ch, auth))
+            if path == "/api/v19/crm/estados":
+                cnt = {}
+                for v in e19["crm"].estados(auth).values(): cnt[v] = cnt.get(v, 0) + 1   # solo recuentos por estado (sin ids de origen)
+                return self._json({"cadenas_por_estado": cnt, "solo_lectura": True})
+            ch = g19.pop("channel", "web-propia")
+            if ch not in CH18.taxonomia(): return self._json({"error": "canal fuera de taxonomía"}, 400)
+            g19.pop("product", None); f19 = {"channel": ch, "account": acct}; f19.update({k: v for k, v in g19.items()})
+            return self._json(CRM19.consultar(e19["crm"], f19, auth))
         if path.startswith(("/api/v06/", "/api/v07/", "/api/v08/", "/api/k4/", "/api/bench7/")):
             s = self._sess()
             if not s:

@@ -44,8 +44,10 @@
   // PRO-018: canales (solo lectura, mock; 403 si no está habilitado ⇒ solo Amazon). Nunca bloquea el dashboard.
   async function loadCanal18() { root.CANAL18 = null; if (!V.account) return; const pedida = V.account; let r = null; try { r = await api('GET', '/api/v18/canales?account=' + encodeURIComponent(pedida)); } catch (e) { r = null; } if (V.account !== pedida) return;
     root.CANAL18 = r && r.ok ? { ok: true, acct: pedida, def: r.j.default, canales: r.j.canales || {} } : { ok: false, acct: pedida }; if (root.DASH7) root.DASH7.render(); }
+  // PRO-019: inventario (solo lectura, mock; 403 si no está habilitado ⇒ «sin datos», nunca 0). `ruta` ∈ inventario | inventario/detalle | plan.
+  async function inv19(ruta, extra) { if (!V.account) return null; let r = null; try { r = await api('GET', '/api/v19/' + ruta + '?account=' + encodeURIComponent(V.account) + (extra || '')); } catch (e) { r = null; } return r && r.ok ? r.j : null; }
   async function kpiCanal18(canal) { if (!V.account || !canal || canal === 'amazon') return null; let r = null; try { r = await api('GET', '/api/v18/kpi?account=' + encodeURIComponent(V.account) + '&channel=' + encodeURIComponent(canal)); } catch (e) { r = null; } return r && r.ok ? r.j : null; }
-  root.loadCanal18 = loadCanal18; root.kpiCanal18 = kpiCanal18;
+  root.loadCanal18 = loadCanal18; root.kpiCanal18 = kpiCanal18; root.inv19 = inv19;
   async function loadCat13() { root.CAT13 = null; if (!V.account) return; const pedida = V.account; const r = await api('GET', '/api/v13/catalogo?account=' + encodeURIComponent(pedida)); if (V.account !== pedida) return;   /* 014: respuesta de una cuenta ya abandonada (cambio rápido): se descarta */
     root.CAT13 = r.ok ? { ok: true, acct: pedida, products: r.j.products || [], scope: r.j.scope } : { ok: false, acct: pedida, status: r.status }; }
   async function boot() {
