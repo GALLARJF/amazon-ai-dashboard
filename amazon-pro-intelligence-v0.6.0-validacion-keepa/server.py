@@ -159,7 +159,7 @@ def _estado_pro19():
     if _P19[0] is None:
         cta = os.environ.get("AMAZON_PRO_INVENTARIO_CUENTA", "catalogo-aht")   # cuenta a la que pertenecen los datos SINTÉTICOS (el resto de cuentas no ve nada: aislamiento)
         if not re.fullmatch(r"[A-Za-z0-9_.:\-]{1,64}", cta): cta = "catalogo-aht"
-        L, ventas, cfg = INV19.escenario_sintetico(cta); crm = CRM19.CRMMock(habilitado=True)
+        L, ventas, cfg = INV19.escenario_sintetico(cta, variante="alerta" if os.environ.get("AMAZON_PRO_INVENTARIO_ESCENARIO") == "alerta" else "base"); crm = CRM19.CRMMock(habilitado=True)
         for r in CRM19.crm_escenario(cta): crm.ingerir(r)
         _P19[0] = {"ledger": L, "ventas": ventas, "cfg": cfg, "crm": crm, "corte": "2026-12-28T23:59"}
     return _P19[0]
@@ -715,7 +715,7 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/v18/export":   # ámbito EXPLÍCITO: la cuenta seleccionada (por defecto) o «consolidado» de las cuentas autorizadas; filtros siempre respetados
                 return self._json(CH18.exportar_agregado(reg, ch, auth, filtros=flt, consolidado=(q.get("scope") or [""])[0] == "consolidado"))
             return self._json(CH18.caso_coworker(reg, flt, cuentas_autorizadas=auth))
-        if path in ("/api/v19/inventario", "/api/v19/inventario/detalle", "/api/v19/plan", "/api/v19/crm/kpi", "/api/v19/crm/estados"):   # PRO-019: inventario + CRM mock, SOLO lectura, sintético, deshabilitado por defecto
+        if path in ("/api/v19/inventario", "/api/v19/inventario/detalle", "/api/v19/plan", "/api/v19/crm/kpi", "/api/v19/crm/estados", "/api/v19/crm/dimensiones"):   # PRO-019: inventario + CRM mock, SOLO lectura, sintético, deshabilitado por defecto
             s = self._sess()
             if not s:
                 return
@@ -727,7 +727,7 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "cuenta no autorizada"}, 403)
             auth = [acct] if s["role"] == "admin" else [a for a in (s.get("accounts") or []) if a == acct]   # ACL: SOLO la cuenta consultada (nunca el consolidado de otras cuentas)
             g19 = {}
-            for k in ("product", "channel", "region", "provincia", "vendedor_ref", "cliente_ref", "estado", "subchannel", "division", "country", "from", "to", "location", "lot"):
+            for k in ("product", "channel", "region", "provincia", "localidad", "vendedor_ref", "cliente_ref", "estado", "subchannel", "division", "country", "from", "to", "location", "lot"):
                 v = (q.get(k) or [None])[0]
                 if v is not None:
                     if not isinstance(v, str) or len(v) > 64 or not re.fullmatch(r"[A-Za-z0-9_.:\-]*", v): return self._json({"error": "filtro no válido"}, 400)
@@ -746,6 +746,10 @@ class H(BaseHTTPRequestHandler):
                 r["detalle"] = [x for x in r["detalle"] if x["item"] in skus]; return self._json({"corte": corte, "detalle": r["detalle"], "solo_lectura": True})
             if path == "/api/v19/plan":
                 return self._json({"plan": INV19.planificar(e19["ledger"], e19["ventas"], e19["cfg"], corte, auth), "solo_lectura": True, "accion_automatica": False})
+            if path == "/api/v19/crm/dimensiones":
+                ch = g19.get("channel", "web-propia")
+                if ch not in CRM19.CANALES_CRM: return self._json({"error": "canal no alimentado por el CRM"}, 400)
+                return self._json(e19["crm"].dimensiones(ch, auth))
             if path == "/api/v19/crm/estados":
                 cnt = {}
                 for v in e19["crm"].estados(auth).values(): cnt[v] = cnt.get(v, 0) + 1   # solo recuentos por estado (sin ids de origen)

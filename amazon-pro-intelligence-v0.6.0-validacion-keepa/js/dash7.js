@@ -4,7 +4,7 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const D = () => root.D7C, F = { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia', channel: 'amazon' };
+  const D = () => root.D7C, F = { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia', channel: 'amazon', x: {}, mk: '' };
   const nf = (x, d) => (x == null ? 'Sin datos' : x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' }));
   const eur = (x) => (x == null ? 'Sin datos' : nf(x, 2) + ' €'), pc = (x) => (x == null ? 'Sin datos' : nf(x, 2) + ' %');
   const demo = () => !root.NAV6 || root.NAV6.state.mode === 'demo';
@@ -22,6 +22,25 @@
     h.addEventListener('click', (e) => { const b = e.target.closest('#h7Brand, [data-go]'); if (!b) return; root.NAV6.go(b.id === 'h7Brand' ? 'hoy' : b.dataset.go, 0); });
   }
   function select(id, label, opts, val) { return `<label class="f7"><span>${label} ·</span><select id="${id}" class="ro-ok" data-view-filter aria-label="${label}">${opts.map(([v, l, dis]) => `<option value="${v}" ${v === val ? 'selected' : ''} ${dis ? 'disabled' : ''}>${esc(l)}</option>`).join('')}</select></label>`; }
+  // PRO-019 · Filtros contextuales («Más filtros»): CRM ⇒ ubicación (CCAA/provincia/localidad), comercial, cliente y estado; Amazon ⇒ marketplace. Valores SOLO los que existen (y las cuentas autorizadas) en el servidor.
+  const CCAA = { AN: 'Andalucía', AR: 'Aragón', AS: 'Asturias', CB: 'Cantabria', CE: 'Ceuta', CL: 'Castilla y León', CM: 'Castilla-La Mancha', CN: 'Canarias', CT: 'Cataluña', EX: 'Extremadura', GA: 'Galicia', IB: 'Baleares', MC: 'Murcia', MD: 'Madrid', ML: 'Melilla', NC: 'Navarra', PV: 'País Vasco', RI: 'La Rioja', VC: 'C. Valenciana' };
+  const ADVF = { f7Ccaa: ['region', 'Ubicación (CCAA)'], f7Prov: ['provincia', 'Provincia'], f7Loc: ['localidad', 'Localidad'], f7Ven: ['vendedor_ref', 'Comercial'], f7Cli: ['cliente_ref', 'Cliente'], f7Est: ['estado', 'Estado'] };
+  const DIM = {}; let ADV = false;
+  async function loadDim(ch) { if (ch === 'amazon' || DIM[ch] !== undefined || !root.inv19) return; DIM[ch] = null; const r = await root.inv19('crm/dimensiones', '&channel=' + encodeURIComponent(ch)); DIM[ch] = r || null; if (F.channel === ch) render(); }
+  function advHtml() {
+    const ch = F.channel, c = root.CANAL18; let body = '';
+    if (ch === 'amazon') { const subs = c && c.ok && c.canales.amazon ? c.canales.amazon.sub : []; if (!subs.length) return ''; body = select('f7Mk', 'Marketplace', [['', 'Todos'], ...subs.map((x) => [x, 'Amazon ' + x])], F.mk); }
+    else {
+      const d = DIM[ch]; if (!d || !d.lineas) return '';
+      body = Object.entries(ADVF).map(([id, [a, lab]]) => { const vals = a === 'estado' ? d.estados : (d.valores[a] || []); if (!vals.length) return ''; return select(id, lab, [['', 'Todos'], ...vals.map((v) => [v, a === 'region' ? (CCAA[v] || v) : v])], F.x[a] || ''); }).join('');
+    }
+    const d0 = ch === 'amazon' ? null : DIM[ch], sd = d0 && d0.sin_dato ? Object.entries(d0.sin_dato).filter(([, n]) => n > 0).map(([a, n]) => n + ' sin ' + a.replace('_ref', '')).join(', ') : '';
+    return body ? `<details id="adv7" class="adv7" ${ADV ? 'open' : ''}><summary>Más filtros · ${ch === 'amazon' ? 'marketplace' : 'ubicación, comercial, cliente, estado'}</summary><div class="adv7b">${body}</div>${sd ? `<small class="adv7n" id="adv7n">Líneas con dato desconocido (no entran al filtrar por esa dimensión): ${esc(sd)}</small>` : ''}</details>` : '';
+  }
+  function rangoCanal() {
+    const w = D().windowDays(); if (F.period === 'custom') return F.from && F.to ? [F.from, F.to] : ['', '']; const dias = { dia: 1, semana: 7, mes: 30, anio: 365 }[F.period] || 30;
+    return [new Date(Date.parse(w.to + 'T00:00:00Z') - (dias - 1) * 86400000).toISOString().slice(0, 10), w.to];
+  }
   function filtersHtml() {
     const d = D(), ln = d.LINES.find((x) => x.id === F.line), rg = d.REGIONS.find((x) => x.id === F.region);
     const lopts = [['all', 'Consolidado AHT'], ...d.LINES.map((x) => [x.id, x.l])];
@@ -31,7 +50,7 @@
     const pl = productList(), popts = [['all', pl.none ? 'Sin catálogo autorizado' : 'Todos'], ...pl.items.map((x) => [x.id, x.l])];
     const w = d.windowDays(), pers = [...d.PERIODS.map((x) => [x.id, x.l]), ['custom', 'Rango de fechas']];
     const rng = F.period === 'custom' ? `<label class="f7"><span>Desde ·</span><input type="date" id="f7From" class="ro-ok" data-view-filter aria-label="Fecha inicial" value="${esc(F.from)}" min="${w.from}" max="${w.to}"></label><label class="f7"><span>Hasta ·</span><input type="date" id="f7To" class="ro-ok" data-view-filter aria-label="Fecha final" value="${esc(F.to)}" min="${w.from}" max="${w.to}"></label>${select('f7Gran', 'Granularidad', [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']], F.gran)}` : '';
-    return `${chanSelect()}${select('f7Line', 'División', lopts, F.line)}${ln && ln.subs ? select('f7Sub', 'PHIVITAL', [['all', 'Todas'], ...ln.subs.map((s) => [s.id, s.l])], F.sub) : ''}${select('f7Prod', 'Producto', popts, F.product)}${select('f7Reg', 'Región', ropts, F.region)}${select('f7Cty', 'País', copts, F.country)}${select('f7Per', 'Periodo', pers, F.period)}${rng}<button type="button" id="f7Reset" class="ro-ok h7b" aria-label="Restablecer filtros">Restablecer</button>`;
+    return `${chanSelect()}${select('f7Line', 'División', lopts, F.line)}${ln && ln.subs ? select('f7Sub', 'PHIVITAL', [['all', 'Todas'], ...ln.subs.map((s) => [s.id, s.l])], F.sub) : ''}${select('f7Prod', 'Producto', popts, F.product)}${select('f7Reg', 'Región', ropts, F.region)}${select('f7Cty', 'País', copts, F.country)}${select('f7Per', 'Periodo', pers, F.period)}${rng}${advHtml()}<button type="button" id="f7Reset" class="ro-ok h7b" aria-label="Restablecer filtros">Restablecer</button>`;
   }
   // PRO-018 · Canal contextual. Por defecto AMAZON (alcance original). Otros canales solo desde la taxonomía del servidor; sin fuente ⇒ «no conectado» (nunca ventas ficticias).
   function chanSelect() {
@@ -41,15 +60,24 @@
   let CSEQ = 0;
   async function chanPanel() {
     const el = $('#ch7'); if (!el) return; const my = ++CSEQ;
-    if (F.channel === 'amazon') { el.hidden = true; el.textContent = ''; return; }
-    el.hidden = false; el.textContent = 'Canal ' + F.channel + ': consultando…';
-    const k = await (root.kpiCanal18 ? root.kpiCanal18(F.channel) : null); if (my !== CSEQ) return;
-    const eur = (v) => (v == null ? 'no determinable' : (v / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €');
+    if (F.channel === 'amazon' && !F.mk) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false; el.textContent = 'Canal ' + F.channel + ': consultando…'; loadDim(F.channel);
+    const eur = (v) => (v == null ? 'no determinable' : (v / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'), [d0, d1] = rangoCanal();
+    const per = (d0 && d1 ? '&from=' + d0 + '&to=' + d1 : '');
+    let k = null, crm = false;
+    if (F.channel !== 'amazon' && root.inv19) { const q = Object.entries(F.x).map(([a, v]) => '&' + a + '=' + encodeURIComponent(v)).join(''); k = await root.inv19('crm/kpi', '&channel=' + encodeURIComponent(F.channel) + q + per); crm = !!k; }
+    if (!k && F.channel === 'amazon' && F.mk && root.V03 && root.V03.V && root.V03.V.account) { let r = null; try { r = await root.V03.api('GET', '/api/v18/kpi?account=' + encodeURIComponent(root.V03.V.account) + '&channel=amazon&subchannel=' + encodeURIComponent(F.mk) + per); } catch (e) { r = null; } k = r && r.ok ? r.j : null; }
+    if (!k && F.channel !== 'amazon') k = await (root.kpiCanal18 ? root.kpiCanal18(F.channel) : null);
+    if (my !== CSEQ) return;
+    const filt = Object.entries(F.x).map(([a, v]) => (ADVF[Object.keys(ADVF).find((i) => ADVF[i][0] === a)] || [a, a])[1] + ' = ' + (a === 'region' ? (CCAA[v] || v) : v)).concat(F.mk ? ['Marketplace = ' + F.mk] : []).join(' · ');
     if (!k) { el.textContent = 'Canal ' + F.channel + ': sin datos (no se pudo consultar; no se muestran cifras).'; return; }
     if (k.estado === 'no_conectado') el.textContent = 'Canal ' + k.channel + ': NO CONECTADO · sin datos. No se muestran ventas ficticias.';
-    else if (k.estado === 'sin_datos') el.textContent = 'Canal ' + k.channel + ': sin datos para el filtro (no es cero).';
+    else if (k.estado === 'sin_datos') el.textContent = 'Canal ' + k.channel + ': sin datos para el filtro (no es cero)' + (filt ? ' · ' + filt : '') + '.';
     else if (k.estado === 'multi_moneda') el.textContent = 'Canal ' + k.channel + ': varias monedas · no se suman.';
-    else el.textContent = (k.origen === 'simulacion' ? 'SIMULACIÓN · ' : '') + 'Canal ' + k.channel + ' · ventas netas sin IVA ' + eur(k.ventas_netas_cents) + ' · margen bruto ' + eur(k.margen_bruto_cents) + ' (no incluye comisiones, logística ni publicidad)' + (k.estado === 'incompleto' ? ' · DATOS INCOMPLETOS (coste)' : '');
+    else {
+      const sd = k.lineas_sin_dato_por_filtro ? Object.entries(k.lineas_sin_dato_por_filtro).filter(([, n]) => n > 0).map(([a, n]) => n + ' línea(s) sin ' + a.replace('_ref', '')).join(', ') : '';
+      el.textContent = (k.origen === 'simulacion' ? 'SIMULACIÓN · ' : '') + (crm ? 'CRM · ' : '') + 'Canal ' + k.channel + ' · ventas netas sin IVA ' + eur(k.ventas_netas_cents) + ' · unidades ' + (k.unidades == null ? 'no determinable' : k.unidades) + ' · margen bruto ' + eur(k.margen_bruto_cents) + ' (no incluye comisiones, logística ni publicidad)' + (k.estado === 'incompleto' ? ' · DATOS INCOMPLETOS (coste)' : '') + (filt ? ' · Filtros: ' + filt : '') + (sd ? ' · EXCLUIDAS por dato desconocido: ' + sd : '');
+    }
   }
   // Catálogo de productos: DEMO → generado desde las divisiones; datos reales → SOLO el catálogo autorizado por el servidor (cuenta/rol). Nunca se inventan SKU.
   function productList() {
@@ -137,17 +165,28 @@
       d.innerHTML = '<table class="t"><thead><tr><th>Artículo</th><th>Lote</th><th>Ubicación</th><th>Disp.</th><th>Res.</th><th>Trán.</th><th>No disp.</th><th>Caduca</th></tr></thead><tbody>' + (r.detalle || []).map((x) => `<tr><td>${esc(x.item)}</td><td>${esc(x.lot)}</td><td>${esc(x.location)}</td><td>${nf2(x.disponible)}</td><td>${nf2(x.reservado)}</td><td>${nf2(x.en_transito)}</td><td>${nf2(x.no_disponible)}</td><td>${esc(x.expiry || '—')}</td></tr>`).join('') + '</tbody></table>'; });
   }
   function roHint() { const V = root.V03 && root.V03.V, ro = document.body.classList.contains('staging') || (V && V.viewer) || document.getElementById('envBanner'); const h = $('#c7Ro'); if (h) h.hidden = !ro; }
+  // PRO-019 · Alertas de inventario/reposición/fabricación/lead times DENTRO de «Notificaciones del Director IA» (sin panel duplicado): SKU, nivel, fecha estimada de falta y fecha límite de acción; detalle bajo demanda. Solo recomendación: sin compras ni órdenes automáticas.
+  async function invAlerts() {
+    if (!root.inv19 || !(root.V03 && root.V03.V && root.V03.V.account)) return ''; const pl = await root.inv19('plan', ''); if (!pl || !pl.plan) return '';
+    const ls = pl.plan.flatMap((x) => (x.alertas || []).map((a) => ({ x, a }))).filter((o) => o.a.nivel !== 'info' || o.x.estado === 'no_determinable'); if (!ls.length) return '';
+    const NIV = { critica: 'CRÍTICA', anticipada: 'Anticipada', aviso: 'Aviso', info: 'Sin datos' }, K = { critica: 'warn', anticipada: 'warn', aviso: 'info', info: 'info' };
+    return ls.map(({ x, a }) => { const mats = (x.materiales || []).map((m) => `<li>${esc(m.mat)}: necesaria ${esc(m.necesaria)} · disponible ${m.disponible == null ? 'desconocido' : esc(m.disponible)} · plazo de compra ${esc(m.lead_compra_dias)} d · BOM v${esc(m.bom_version)} · ${esc(m.estado)}</li>`).join('');
+      return `<p class="nt7 ${K[a.nivel] || 'info'} inv-al" data-sku="${esc(x.sku)}" data-nivel="${esc(a.nivel)}"><i></i><span><b>Inventario · ${esc(x.sku)} · ${NIV[a.nivel] || esc(a.nivel)}</b><small>Estado: ${esc(a.tipo)} · Evidencia: ${esc(a.motivo)} · Falta estimada: ${esc(a.fecha_falta || 'no determinable')} · Fecha límite de acción: ${esc(a.fecha_limite || 'no determinable')} · Solo recomendación, sin pedidos automáticos</small>
+        <details class="inv-det"><summary>Detalle</summary><small>${(x.explicacion || []).map(esc).join('<br>')}${x.recomendacion ? '<br>Recomendación: fabricar ' + esc(x.recomendacion.fabricar_uds) + ' u (revisión humana)' : ''}${x.plazos ? '<br>Plazos: compra ' + esc(x.plazos.compra) + ' d + fabricación ' + esc(x.plazos.fabricacion) + ' d + control ' + esc(x.plazos.control) + ' d + transporte ' + esc(x.plazos.transporte) + ' d = ' + esc(x.plazos.total) + ' d' : ''}${mats ? '<ul>' + mats + '</ul>' : ''}</small></details></span></p>`; }).join('');
+  }
   let NSEQ = 0;
   async function notifs() {
     const n = $('#n7'); if (!n) return; const my = ++NSEQ, ct = ctxText();   // descarta respuestas antiguas si cambian los filtros / el modo
     const row = (t, st, ev, cx, k, day) => `<p class="nt7 ${k || ''}"><i></i><span><b>${esc(t)}</b><small>Estado: ${esc(st)} · Evidencia: ${esc(ev)} · ${esc(cx)}</small></span>${day ? `<em>${esc(day)}</em>` : ''}</p>`;
-    if (demo()) { n.innerHTML = [['DEMO · Oportunidad comercial', 'abierta (ejemplo)', 'serie DEMO del dashboard', 'ok', 'Hoy'], ['DEMO · Revisión de rentabilidad', 'abierta (ejemplo)', 'contribución DEMO', 'warn', 'Hoy'], ['DEMO · Seguimiento de expansión', 'pendiente (ejemplo)', 'ninguna: ejemplo', 'info', 'Ayer']].map((x) => row(x[0], x[1], x[2], 'Contexto: ' + ct, x[3], x[4])).join(''); return; }
-    if (!(root.V03 && root.V03.V && root.V03.V.user)) { n.innerHTML = '<p class="muted">Sin datos</p>'; return; }
-    let r; try { r = await root.V03.api('GET', '/api/v06/decisions'); } catch (e) { r = null; }
+    const pInv = invAlerts(), pDec = (!demo() && root.V03 && root.V03.V && root.V03.V.user) ? root.V03.api('GET', '/api/v06/decisions').catch(() => null) : null;
+    const inv = await pInv; if (my !== NSEQ) return;
+    if (demo()) { n.innerHTML = [['DEMO · Oportunidad comercial', 'abierta (ejemplo)', 'serie DEMO del dashboard', 'ok', 'Hoy'], ['DEMO · Revisión de rentabilidad', 'abierta (ejemplo)', 'contribución DEMO', 'warn', 'Hoy'], ['DEMO · Seguimiento de expansión', 'pendiente (ejemplo)', 'ninguna: ejemplo', 'info', 'Ayer']].map((x) => row(x[0], x[1], x[2], 'Contexto: ' + ct, x[3], x[4])).join('') + inv; return; }
+    if (!(root.V03 && root.V03.V && root.V03.V.user)) { n.innerHTML = '<p class="muted">Sin datos</p>' + inv; return; }
+    let r; try { r = await pDec; } catch (e) { r = null; }
     if (my !== NSEQ) return;
-    if (!r || !r.ok || !r.j) { n.innerHTML = '<p class="muted">Sin datos: no se pudieron cargar las notificaciones' + (r && r.status ? ' (HTTP ' + esc(r.status) + ')' : '') + '</p>'; return; }
+    if (!r || !r.ok || !r.j) { n.innerHTML = '<p class="muted">Sin datos: no se pudieron cargar las notificaciones' + (r && r.status ? ' (HTTP ' + esc(r.status) + ')' : '') + '</p>' + inv; return; }
     const items = r.j.items || [];
-    n.innerHTML = items.length ? items.slice(0, 6).map((i) => row(i.title || i.decision_de_negocio || i.motivo || 'Decisión pendiente', i.estado || i.status || 'sin estado', i.evidencia || i.evidence || 'sin evidencia indicada', 'Alcance: global (no filtrada por el dashboard)')).join('') : '<p class="muted">Sin notificaciones</p>';
+    n.innerHTML = items.length ? items.slice(0, 6).map((i) => row(i.title || i.decision_de_negocio || i.motivo || 'Decisión pendiente', i.estado || i.status || 'sin estado', i.evidencia || i.evidence || 'sin evidencia indicada', 'Alcance: global (no filtrada por el dashboard)')).join('') + inv : (inv || '<p class="muted">Sin notificaciones</p>');
   }
   function chatLog() {
     const V = root.V03 && root.V03.V, L = $('#c7Log'); if (!L) return; const m = (V && V.chat) || [];
@@ -167,9 +206,10 @@
     document.addEventListener('change', (e) => {
       const t = e.target; if (!t.id || !t.id.startsWith('f7')) return;
       if (t.id === 'f7Line') { F.line = t.value; F.sub = 'all'; F.product = 'all'; } else if (t.id === 'f7Sub') { F.sub = t.value; F.product = 'all'; } else if (t.id === 'f7Prod') F.product = t.value; else if (t.id === 'f7Reg') { F.region = t.value; F.country = 'all'; } else if (t.id === 'f7Cty') F.country = t.value; else if (t.id === 'f7Per') { F.period = t.value; if (t.value === 'custom' && (!F.from || !F.to)) { const w = D().windowDays(); F.to = w.to; F.from = new Date(Date.parse(w.to + 'T00:00:00Z') - 29 * 86400000).toISOString().slice(0, 10); } }
-      else if (t.id === 'f7From') F.from = t.value; else if (t.id === 'f7To') F.to = t.value; else if (t.id === 'f7Gran') F.gran = t.value; else if (t.id === 'f7Chan') F.channel = t.value; render();
+      else if (t.id === 'f7From') F.from = t.value; else if (t.id === 'f7To') F.to = t.value; else if (t.id === 'f7Gran') F.gran = t.value; else if (t.id === 'f7Chan') { F.channel = t.value; F.x = {}; F.mk = ''; loadDim(F.channel); } else if (t.id === 'f7Mk') F.mk = t.value; else if (ADVF[t.id]) { const a = ADVF[t.id][0]; if (t.value) F.x[a] = t.value; else delete F.x[a]; } render();
     });
-    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#f7Reset')) { Object.assign(F, { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia', channel: 'amazon' }); render(); } });
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#f7Reset')) { Object.assign(F, { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia', channel: 'amazon', x: {}, mk: '' }); render(); } });
+    document.addEventListener('toggle', (e) => { if (e.target && e.target.id === 'adv7') ADV = e.target.open; }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('c7full')) { $('#chat7card').classList.remove('full'); document.body.classList.remove('c7full'); } });
   }
   function onShow(id) { document.body.classList.toggle('dash7on', id === 'hoy' || id === 'bench'); if (id === 'hoy') render(); }

@@ -12,6 +12,7 @@ Principios (no negociables):
     explicables; `accion_automatica` es siempre False (no se crean pedidos). Sin SKU ni plazos cableados: todo viene de los datos (catálogo dinámico).
   · Sin PII: los eventos son de existencias; una cuenta (`account`) delimita el acceso (deny-by-default)."""
 import datetime as _dt, json, re
+from backend import canales018 as _C
 
 SCHEMA_VERSION = "1"
 KINDS = ("receipt", "shipment", "reserve", "release", "return_pending", "return_validate", "return_reject", "transfer_out", "transfer_in", "adjustment")
@@ -175,6 +176,14 @@ def tarjeta_unidades(ledger, corte, cuentas=None, producto=None, catalogo=None):
 
 
 # ---------------------------------------------------------------------------------------------------- planificación
+def ventas_vigentes(registros):
+    """Ventas SIN doble cómputo: se pasan por el Libro de PRO-018 (idempotencia por clave+cuenta, documento más avanzado por cadena pedido<albarán<factura, anulaciones y devoluciones restadas).
+    Un registro inválido o un cobro NO es demanda. La demanda se mide en ventas reconocidas; las expediciones del ledger se usan solo para conciliar (nunca se suman a las ventas)."""
+    lib = _C.Libro()
+    for r in registros: lib.ingerir(r)
+    return lib.vigentes()
+
+
 def demanda_diaria(registros_venta, sku, corte, ventana=30, min_lineas=3, min_dias=14):
     """Demanda media diaria (unidades/día) a partir de líneas de venta ya DEDUPLICADAS (p. ej. `Libro.vigentes()`), todos los canales. Cobertura insuficiente ⇒ None («no determinable»)."""
     d1 = _dt.date.fromisoformat(corte[:10]); d0 = d1 - _dt.timedelta(days=ventana)
@@ -198,16 +207,18 @@ def planificar(ledger, ventas, catalogo_cfg, corte, cuentas=None, cobertura_dias
     """Plan por SKU: demanda, plazo total, punto de pedido, fecha de agotamiento, últimas fechas de compra/fabricación, alertas y recomendación explicable.
     `catalogo_cfg` = {"skus": {id: {"fabricacion_dias","control_dias","transporte_dias","bom":{"version","items":[{"mat","por_unidad","merma_pct"}]}}}, "materiales": {id: {"compra_dias"}}}.
     `ordenes_abiertas` = [{"id","item","qty","eta"}] (simuladas). NO crea pedidos."""
-    s = ledger.saldo(corte, cuentas)["totales"]; hoy = _dt.date.fromisoformat(corte[:10]); abiertas = ordenes_abiertas or []; out = []
+    sd = ledger.saldo(corte, cuentas); s = sd["totales"]; hoy = _dt.date.fromisoformat(corte[:10]); abiertas = ordenes_abiertas or []; out = []; ventas = ventas_vigentes(ventas)
     for sku, cfg in sorted(catalogo_cfg["skus"].items()):
         fila = {"sku": sku, "corte": corte, "estado": "ok", "alertas": [], "recomendacion": None, "accion_automatica": False, "explicacion": []}
         t = s.get(sku)
-        if t is None: fila.update(estado="no_determinable", motivo="sin datos de inventario para el artículo (desconocido, no 0)"); out.append(fila); continue
+        if t is None:
+            fila.update(estado="no_determinable", motivo="sin datos de inventario para el artículo (desconocido, no 0)")
+            fila["alertas"].append({"nivel": "info", "tipo": "datos", "motivo": fila["motivo"], "fecha_falta": None, "fecha_limite": None}); out.append(fila); continue
         dem = demanda_diaria(ventas, sku, corte); pl = plazo_total(cfg, catalogo_cfg["materiales"])
         fila.update(disponible=t["disponible"], reservado=t["reservado"], en_transito=t["en_transito"], plazos=pl, demanda_diaria=dem)
         if dem is None or pl is None or dem <= 0:
             fila.update(estado="no_determinable", motivo=("demanda no determinable (datos insuficientes)" if dem is None or dem <= 0 else "plazos incompletos"))
-            out.append(fila); continue
+            fila["alertas"].append({"nivel": "info", "tipo": "datos", "motivo": "no se puede evaluar la reposición: " + fila["motivo"], "fecha_falta": None, "fecha_limite": None}); out.append(fila); continue
         seg = round(dem * seguridad_dias, 4); pp = dem * pl["total"] + seg
         dias = t["disponible"] / dem; agot = hoy + _dt.timedelta(days=int(dias))
         sin_comp = pl["fabricacion"] + pl["control"] + pl["transporte"]
@@ -215,21 +226,32 @@ def planificar(ledger, ventas, catalogo_cfg, corte, cuentas=None, cobertura_dias
         fila.update(stock_seguridad=seg, punto_pedido=round(pp, 2), dias_cobertura=round(dias, 1), fecha_agotamiento=agot.isoformat(),
                     ultima_fecha_fabricacion=ult_fab.isoformat(), ultima_fecha_compra=ult_compra.isoformat())
         fila["explicacion"].append("punto de pedido = demanda %.3f u/día × plazo total %d d + seguridad %.1f u (%d d) = %.1f u" % (dem, pl["total"], seg, seguridad_dias, pp))
-        if ult_compra < hoy: fila["alertas"].append({"nivel": "critica", "motivo": "la última fecha de compra (%s) ya pasó: con los plazos reales no se llega a tiempo" % ult_compra.isoformat()})
-        elif ult_fab < hoy: fila["alertas"].append({"nivel": "critica", "motivo": "la última fecha de fabricación (%s) ya pasó" % ult_fab.isoformat()})
-        elif t["disponible"] <= pp: fila["alertas"].append({"nivel": "anticipada", "motivo": "disponible %d ≤ punto de pedido %.1f" % (t["disponible"], pp)})
+        def _al(nivel, tipo, motivo, limite): fila["alertas"].append({"nivel": nivel, "tipo": tipo, "motivo": motivo, "fecha_falta": agot.isoformat(), "fecha_limite": limite.isoformat()})
         pend = sum(o["qty"] for o in abiertas if o["item"] == sku)
         necesaria = dem * (pl["total"] + cobertura_dias) + seg - t["disponible"] - t["en_transito"] - pend
-        if fila["alertas"] and necesaria > 0:
-            q = int(-(-necesaria // 1)); fila["recomendacion"] = {"fabricar_uds": q, "revision_humana": True, "formula": "demanda×(plazo+cobertura)+seguridad − disponible − tránsito − órdenes abiertas"}
+        q = int(-(-necesaria // 1)) if necesaria > 0 else 0
+        mats = []                                             # necesidad de materias primas para la cantidad recomendada (solo si hace falta fabricar)
+        for m in cfg.get("bom", {}).get("items", []) if q else []:
+            nec = q * m["por_unidad"] * (1 + m.get("merma_pct", 0) / 100.0); tm = s.get(m["mat"]); mm = catalogo_cfg["materiales"][m["mat"]]
+            pm = sum(o["qty"] for o in abiertas if o["item"] == m["mat"]); falta = None if tm is None else nec - tm["disponible"] - pm
+            mats.append({"mat": m["mat"], "necesaria": round(nec, 3), "disponible": None if tm is None else tm["disponible"], "ordenes_abiertas": pm, "falta": None if falta is None else round(max(falta, 0), 3),
+                         "lead_compra_dias": mm["compra_dias"], "bom_version": cfg["bom"].get("version"), "estado": "desconocido (sin inventario de la materia prima)" if tm is None else ("comprar" if falta > 0 else "cubierta")})
+        compra_requerida = any(m["estado"] != "cubierta" for m in mats)     # desconocido ≠ cubierto
+        limite = ult_compra if compra_requerida else ult_fab                # si la materia prima ya está cubierta, el plazo de compra no condiciona
+        if compra_requerida and ult_compra < hoy: _al("critica", "reposicion", "la última fecha de compra (%s) ya pasó: con los plazos reales no se llega a tiempo" % ult_compra.isoformat(), ult_compra)
+        elif ult_fab < hoy: _al("critica", "fabricacion", "la última fecha de fabricación (%s) ya pasó" % ult_fab.isoformat(), ult_fab)
+        elif t["disponible"] <= pp: _al("anticipada", "reposicion", "disponible %d ≤ punto de pedido %.1f" % (t["disponible"], pp), limite)
+        for m in mats:
+            if m["estado"] != "cubierta":
+                _al("critica" if ult_compra < hoy else "anticipada", "compra_mp", ("materia prima %s: sin datos de inventario (no se puede asegurar cobertura)" % m["mat"]) if m["falta"] is None else "materia prima %s: faltan %.1f u; plazo de compra %d d" % (m["mat"], m["falta"], m["lead_compra_dias"]), ult_compra)
+        for f in sd["detalle"]:                               # caducidad: un lote que caduca ANTES de agotarse es stock que no se venderá
+            if f["item"] == sku and f["disponible"] > 0 and f["expiry"] and f["expiry"] < agot.isoformat():
+                _al("aviso", "caducidad", "%d uds del lote %s (%s) caducan el %s, antes del agotamiento previsto" % (f["disponible"], f["lot"], f["location"], f["expiry"]), _dt.date.fromisoformat(f["expiry"]))
+        if any(a["tipo"] in ("reposicion", "fabricacion") for a in fila["alertas"]) and q:
+            fila["recomendacion"] = {"fabricar_uds": q, "revision_humana": True, "formula": "demanda×(plazo+cobertura)+seguridad − disponible − tránsito − órdenes abiertas"}
             fila["explicacion"].append("cantidad = %.3f×(%d+%d) + %.1f − %d − %d − %d = %d u" % (dem, pl["total"], cobertura_dias, seg, t["disponible"], t["en_transito"], pend, q))
-            for m in cfg.get("bom", {}).get("items", []):
-                nec = q * m["por_unidad"] * (1 + m.get("merma_pct", 0) / 100.0); tm = s.get(m["mat"]); mm = catalogo_cfg["materiales"][m["mat"]]
-                pm = sum(o["qty"] for o in abiertas if o["item"] == m["mat"])
-                falta = None if tm is None else nec - tm["disponible"] - pm
-                fila.setdefault("materiales", []).append({"mat": m["mat"], "necesaria": round(nec, 3), "disponible": None if tm is None else tm["disponible"], "ordenes_abiertas": pm,
-                                                          "falta": None if falta is None else round(max(falta, 0), 3), "lead_compra_dias": mm["compra_dias"], "bom_version": cfg["bom"].get("version"),
-                                                          "estado": "desconocido (sin inventario de la materia prima)" if tm is None else ("comprar" if falta > 0 else "cubierta")})
+            if mats: fila["materiales"] = mats
+        else: fila["alertas"] = [a for a in fila["alertas"] if a["tipo"] not in ("compra_mp",)]   # sin necesidad de fabricar no hay necesidad de comprar
         out.append(fila)
     return out
 
@@ -249,7 +271,7 @@ def conciliar(ledger, ventas, corte, desde="0000-00-00"):
 
 
 # ---------------------------------------------------------------------------------------------------- escenario sintético
-def escenario_sintetico(cuenta="catalogo-aht", corte="2026-12-28"):
+def escenario_sintetico(cuenta="catalogo-aht", corte="2026-12-28", variante="base"):
     """Escenario DOCUMENTADO y SINTÉTICO (550 uds iniciales de un SKU, salidas multicanal, reservas, devolución, traspaso a FBA e insumo con lead time de 30 días).
     Devuelve (ledger, ventas[V1], catalogo_cfg). Los ids son de ejemplo; el código no depende de ellos."""
     L = Ledger(); n = [0]
@@ -264,6 +286,8 @@ def escenario_sintetico(cuenta="catalogo-aht", corte="2026-12-28"):
     for d, q in (("2026-11-15", 14), ("2026-11-24", 16), ("2026-12-03", 15), ("2026-12-12", 18), ("2026-12-20", 17)): ev("shipment", d, q, loc="FBA-ES", channel="amazon")
     ev("return_pending", "2026-12-15", 5, channel="web-propia"); ev("return_validate", "2026-12-18", 3, channel="web-propia"); ev("return_reject", "2026-12-18", 2, channel="web-propia")
     ev("transfer_out", "2026-12-24", 50, ref="T2", to_location="FBA-ES")                              # sigue en tránsito a la fecha de corte
+    if variante == "alerta":                                                                          # variante documentada para probar alertas: dos ajustes AUTORIZADOS (recuento físico) dejan 68 disponibles
+        for loc in ("FBA-ES", "ALM-GU"): ev("adjustment", "2026-12-27", -100, loc=loc, authorized_by="resp-almacen", reason="recuento fisico")
     def v(ch, tid, d, u, cents, sub="", src="MOCK-ERP"):
         return {"schema_version": "1", "source_system": src, "legal_entity": "AHT-SL", "source_transaction_id": tid, "source_line_id": "1", "version": 1, "kind": "invoice", "doc_chain_id": tid, "account": cuenta,
                 "channel": ch, "subchannel": sub, "division": "cosm", "brand": "ACTIVCORE", "sku": "SKU-ACT", "country": "ES", "date": d, "currency": "EUR", "units": u, "net_amount_cents": cents, "cogs_cents": cents // 3}

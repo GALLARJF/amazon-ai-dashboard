@@ -62,9 +62,11 @@ check("C4 stock 268 > punto de pedido ⇒ sin alertas ni recomendaciones; nunca 
 L2, V2, C2 = I.escenario_sintetico(); L2.ingerir({"schema_version": "1", "event_id": "AJ1", "kind": "adjustment", "item": "SKU-ACT", "lot": "L1", "location": "FBA-ES", "qty": -100, "ts": "2026-12-27", "account": "catalogo-aht", "authorized_by": "resp", "reason": "inventario físico"})
 L2.ingerir({"schema_version": "1", "event_id": "AJ2", "kind": "adjustment", "item": "SKU-ACT", "lot": "L1", "location": "ALM-GU", "qty": -100, "ts": "2026-12-27", "account": "catalogo-aht", "authorized_by": "resp", "reason": "inventario físico"})
 q = I.planificar(L2, V2, C2, CT)[0]
-check("C5 disponible ≤ punto de pedido ⇒ alerta ANTICIPADA con recomendación explicable (fórmula y cantidad) y revisión humana", q["disponible"] == 68 and q["alertas"] and q["alertas"][0]["nivel"] in ("anticipada", "critica") and q["recomendacion"] and q["recomendacion"]["revision_humana"] and q["recomendacion"]["fabricar_uds"] > 0 and q["explicacion"])
-check("C6 materia prima con lead time de 30 días: necesidad con merma BOM versionada y estado «comprar/cubierta»", q["materiales"][0]["lead_compra_dias"] == 30 and q["materiales"][0]["bom_version"] == "1.0" and q["materiales"][0]["necesaria"] > 0 and q["materiales"][0]["estado"] in ("comprar", "cubierta"))
-check("C7 con la última fecha de compra ya pasada la alerta es CRÍTICA (los plazos reales no llegan)", q["alertas"][0]["nivel"] == "critica" and q["ultima_fecha_compra"] < "2026-12-28")
+check("C5 disponible ≤ punto de pedido ⇒ alerta ANTICIPADA con fechas de falta y límite, recomendación explicable (fórmula y cantidad) y revisión humana", q["disponible"] == 68 and q["alertas"][0]["nivel"] == "anticipada" and q["alertas"][0]["tipo"] == "reposicion" and q["alertas"][0]["fecha_falta"] == "2027-01-15" and q["alertas"][0]["fecha_limite"] and q["recomendacion"] and q["recomendacion"]["revision_humana"] and q["recomendacion"]["fabricar_uds"] > 0 and q["explicacion"])
+check("C6 materia prima con lead time de 30 días: necesidad con merma BOM versionada; con stock suficiente ⇒ «cubierta» y SIN alerta de compra", q["materiales"][0]["lead_compra_dias"] == 30 and q["materiales"][0]["bom_version"] == "1.0" and q["materiales"][0]["necesaria"] > 0 and q["materiales"][0]["estado"] == "cubierta" and not [a for a in q["alertas"] if a["tipo"] == "compra_mp"])
+C2b = copy.deepcopy(C2); C2b["skus"]["SKU-ACT"]["bom"]["items"][0]["mat"] = "MP-NUEVA"; C2b["materiales"]["MP-NUEVA"] = {"compra_dias": 30}
+qb = I.planificar(L2, V2, C2b, CT)[0]
+check("C7 materia prima SIN datos de inventario ⇒ desconocido ≠ cubierto: alerta de compra y, con la última fecha de compra ya pasada, alerta CRÍTICA", [a["tipo"] for a in qb["alertas"]].count("compra_mp") == 1 and "sin datos de inventario" in [a for a in qb["alertas"] if a["tipo"] == "compra_mp"][0]["motivo"] and qb["alertas"][0]["nivel"] == "critica" and qb["ultima_fecha_compra"] < "2026-12-28" and qb["materiales"][0]["estado"].startswith("desconocido"))
 q2 = I.planificar(L2, V2, C2, CT, ordenes_abiertas=[{"id": "OF-1", "item": "SKU-ACT", "qty": 100000, "eta": "2027-01-10"}])[0]
 check("C8 una orden de fabricación abierta (simulada) reduce/anula la recomendación (no se piden duplicados)", q2["recomendacion"] is None or q2["recomendacion"]["fabricar_uds"] < q["recomendacion"]["fabricar_uds"])
 check("C9 datos insuficientes de demanda ⇒ NO DETERMINABLE (no se inventa)", I.planificar(L, V[:2], CFG, CT)[0]["estado"] == "no_determinable")
@@ -72,6 +74,15 @@ cfg2 = copy.deepcopy(CFG); cfg2["skus"]["SKU-ACT"].pop("transporte_dias")
 check("C10 plazos incompletos ⇒ no determinable", I.planificar(L, V, cfg2, CT)[0]["estado"] == "no_determinable")
 cfg3 = copy.deepcopy(CFG); cfg3["skus"]["OTRO-SKU"] = cfg3["skus"]["SKU-ACT"]
 check("C11 catálogo dinámico: un SKU nuevo sin eventos sale «no_determinable (sin datos)» y no rompe el resto; nada cableado", [x["estado"] for x in I.planificar(L, V, cfg3, CT)] == ["no_determinable", "ok"] and "SKU-ACT" not in open(os.path.join(ROOT, "backend", "inventario019.py"), encoding="utf-8").read().split("def escenario_sintetico")[0])
+Vd = copy.deepcopy(V) + copy.deepcopy(V); Vo = [dict(V[0], kind="order", source_transaction_id="F1", doc_chain_id="F1", source_line_id="1")]
+check("C13 demanda SIN doble cómputo: ventas duplicadas, pedido+factura de la misma cadena y cobros no inflan la demanda", abs(I.planificar(L, Vd, CFG, CT)[0]["demanda_diaria"] - 110 / 30.0) < 1e-9 and abs(I.planificar(L, V + Vo, CFG, CT)[0]["demanda_diaria"] - 110 / 30.0) < 1e-9)
+Vr = copy.deepcopy(V); Vr.append(dict(Vr[7], kind="reversal", source_transaction_id="REV", source_line_id="1", reverses=C.clave(Vr[7]), units=-18, net_amount_cents=-18 * 2990))
+check("C13b una factura anulada/devuelta deja de ser demanda (110 → 92 uds)", abs(I.planificar(L, Vr, CFG, CT)[0]["demanda_diaria"] - 92 / 30.0) < 1e-9)
+Lc = I.escenario_sintetico()[0]; Lc.ingerir({"schema_version": "1", "event_id": "CAD1", "kind": "receipt", "item": "SKU-ACT", "lot": "L2", "location": "ALM-GU", "qty": 30, "ts": "2026-12-20", "account": "catalogo-aht", "expiry": "2027-01-31"})
+pc = I.planificar(Lc, V, CFG, CT)[0]
+check("C14 alerta de CADUCIDAD: lote que caduca antes del agotamiento previsto (con su fecha límite)", [a for a in pc["alertas"] if a["tipo"] == "caducidad" and a["fecha_limite"] == "2027-01-31" and "L2" in a["motivo"]])
+pn = I.planificar(L, V[:2], CFG, CT)[0]
+check("C16 datos insuficientes ⇒ alerta informativa «sin datos» con fechas None (no se inventan)", pn["alertas"][0]["tipo"] == "datos" and pn["alertas"][0]["fecha_falta"] is None and pn["alertas"][0]["fecha_limite"] is None)
 check("C12 ningún plan crea pedidos: accion_automatica False en todas las filas", all(x["accion_automatica"] is False for x in I.planificar(L2, V2, C2, CT) + I.planificar(L, V, cfg3, CT)))
 # ---------------------------------------------------------------- D. conciliación
 V3 = copy.deepcopy(V); V3[0]["units"] = 45
@@ -86,7 +97,17 @@ except PermissionError: e1 = True
 check("E1 CRM mock desactivado por defecto ⇒ PermissionError", e1)
 k = K.consultar(M, {"channel": "farmacias"}); check("E2 canal por ORIGEN COMERCIAL: farmacias 100000 (no por vendedor ni familia) y cobro parcial 60000", k["ventas_netas_cents"] == 100000 and k["cobrado_cents"] == 60000 and k["origen"] == "simulacion", k)
 check("E3 Amazon NO llega por el CRM; origen fuera de taxonomía y campos PII rechazados", all(K.CRMMock(True).ingerir(x) == "rechazado" for x in (crm(origen_comercial="amazon"), crm(origen_comercial="tiktok"), dict(crm(), cliente_nombre="x"), dict(crm(), email="a@b.c"), crm(vendedor_ref="Juan Pérez"), crm(cliente_ref="CLI-1;DROP"))))
-check("E4 devolución PARCIAL no soportada (brecha declarada); devolución total = anulación con referencia", K.CRMMock(True).ingerir(crm(tipo="devolucion", anula_a="F1|1", parcial=True)) == "rechazado")
+def parcial(**kw): return dict(crm(tipo="devolucion", pedido_id="D9", cadena_id="F1", anula_a="F1|1", parcial=True, unidades=10, importe_neto_cents=25000, **kw), coste_cents=None) if False else {k: v for k, v in dict(crm(tipo="devolucion", pedido_id="D9", cadena_id="F1", anula_a="F1|1", parcial=True, unidades=10, importe_neto_cents=25000), **kw).items() if k != "coste_cents"}
+Mp = K.CRMMock(True)
+for r in K.crm_escenario(): Mp.ingerir(r)
+check("E4 devolución PARCIAL (soporte sintético): se traduce a anulación + refacturación del resto; idempotente", Mp.ingerir(parcial()) == "nuevo" and Mp.ingerir(parcial()) == "duplicado")
+kp_ = K.consultar(Mp, {"channel": "farmacias", "region": "MD"})
+check("E4b tras devolver 10 de 40: ventas 75000, 30 uds, margen con coste prorrateado y el COBRO (60000) se conserva bajo el filtro de ubicación", kp_["ventas_netas_cents"] == 75000 and kp_["unidades"] == 30 and kp_["margen_bruto_cents"] == 75000 - 24750 and kp_["cobrado_cents"] == 60000, kp_)
+check("E4c devolución parcial inválida rechazada: sin original, más de lo facturado, importe/unidades incoherentes, «parcial» en otro tipo", all(K.CRMMock(True).ingerir(x) == "rechazado" for x in (parcial(), )) and Mp.ingerir(parcial(pedido_id="D10", unidades=41, importe_neto_cents=25000)) == "rechazado" and Mp.ingerir(parcial(pedido_id="D11", unidades=40, importe_neto_cents=100)) == "rechazado" and Mp.ingerir(dict(crm(), parcial=True)) == "rechazado")
+Mt = K.CRMMock(True)
+for r in K.crm_escenario(): Mt.ingerir(r)
+Mt.ingerir(parcial(unidades=40, importe_neto_cents=100000))
+check("E4d devolución «parcial» que cubre todo = anulación total (sin refacturación)", K.consultar(Mt, {"channel": "farmacias"})["estado"] == "sin_datos" and Mt.estados()[("catalogo-aht", "F1")] == "devuelto")
 M2 = K.CRMMock(True); M2.ingerir(crm()); M2.ingerir(crm(tipo="devolucion", pedido_id="D1", cadena_id="F1", anula_a="F1|1", unidades=-40, importe_neto_cents=-100000))
 check("E5 devolución total anula la venta (ventas netas sin datos, no 0 ficticio) y la cadena queda «devuelto»", M2.estados()[("catalogo-aht", "F1")] == "devuelto" and K.consultar(M2, {"channel": "farmacias"})["estado"] == "sin_datos")
 check("E6 idempotencia: reenvío idéntico ⇒ duplicado; versión obsoleta ⇒ obsoleto", M.ingerir(K.crm_escenario()[0]) == "duplicado" and M.ingerir(dict(K.crm_escenario()[0], version=1, importe_neto_cents=1)) == "conflicto")
@@ -97,6 +118,10 @@ check("E9 filtros geográficos/comerciales inaplicables a Amazon: se IGNORAN y s
 st = M.estados(); check("E10 estados de cadena: cobro parcial, facturado, pedido abierto", st[("catalogo-aht", "F1")] == "cobro_parcial" and st[("catalogo-aht", "P1")] == "facturado" and st[("catalogo-aht", "B2")] == "pedido")
 check("E11 estado de cadena como filtro", K.consultar(M, {"channel": "distribucion-b2b", "estado": "facturado"})["ventas_netas_cents"] == 108000 and K.consultar(M, {"channel": "farmacias", "estado": "cobrado"})["estado"] == "sin_datos")
 check("E12 ACL: cuenta no autorizada ve «sin_datos», nunca importes", K.consultar(M, {"channel": "farmacias"}, ["otra"])["estado"] == "sin_datos")
+check("E15 localidad (INE) como filtro y dimensiones disponibles por canal, con el nº de líneas SIN dato (desconocido explícito)", K.consultar(M, {"channel": "farmacias", "localidad": "28079"})["ventas_netas_cents"] == 100000 and K.consultar(M, {"channel": "farmacias", "localidad": "08019"})["estado"] == "sin_datos" and M.dimensiones("web-propia")["sin_dato"]["vendedor_ref"] == 1 and M.dimensiones("farmacias")["valores"]["region"] == ["MD"])
+kw = K.consultar(M, {"channel": "web-propia", "vendedor_ref": "VEN-01"})
+check("E16 filtro incompleto declarado: líneas sin la dimensión pedida quedan fuera y se cuentan (no cero ficticio)", kw["estado"] == "sin_datos" and kw["lineas_sin_dato_por_filtro"] == {"vendedor_ref": 1})
+check("E17 periodo + ubicación combinados (from/to de PRO-018)", K.consultar(M, {"channel": "distribucion-b2b", "region": "MD", "from": "2026-12-01", "to": "2026-12-31"})["ventas_netas_cents"] == 108000 and K.consultar(M, {"channel": "distribucion-b2b", "region": "MD", "from": "2026-12-03", "to": "2026-12-31"})["estado"] == "sin_datos")
 check("E13 el esquema JSON del CRM existe, es estricto y lista exactamente los 4 orígenes del CRM", (lambda sc: sc["additionalProperties"] is False and sc["properties"]["origen_comercial"]["enum"] == list(K.CANALES_CRM))(json.load(open(os.path.join(ROOT, "contratos", "crm_v1.schema.json"), encoding="utf-8"))))
 check("E14 las ventas por canal del escenario CRM+Amazon coinciden con las expediciones del ledger (conciliación vacía)", I.conciliar(L, V, CT) == [])
 # ---------------------------------------------------------------- F. HTTP
@@ -132,12 +157,16 @@ try:
     s, b = rq("GET", "/api/v19/crm/kpi" + A + "&channel=distribucion-b2b&region=MD&vendedor_ref=VEN-01", ck=ap[0]); j = json.loads(b) if s == 200 else {}
     check("F12 CRM por HTTP con filtros combinables", s == 200 and j["ventas_netas_cents"] == 108000 and j["filtros_crm"] == {"region": "MD", "vendedor_ref": "VEN-01"}, (s, b[:160]))
     s, b = rq("GET", "/api/v19/crm/kpi" + A + "&channel=amazon&region=MD", ck=ap[0]); check("F13 filtro geográfico en Amazon ⇒ ignorado y declarado", s == 200 and json.loads(b)["filtros_ignorados"] == ["region"])
+    s, b = rq("GET", "/api/v19/crm/dimensiones" + A + "&channel=distribucion-b2b", ck=ap[0]); j = json.loads(b) if s == 200 else {}
+    check("F13a dimensiones por canal para los selectores (solo valores existentes, refs opacas)", s == 200 and j["valores"]["region"] == ["CT", "MD"] and j["valores"]["vendedor_ref"] == ["VEN-01", "VEN-02"] and j["valores"]["localidad"] == ["08019", "28079"] and not re.search(rb"(@|nombre)", b))
+    s, _ = rq("GET", "/api/v19/crm/dimensiones" + A + "&channel=amazon", ck=ap[0]); check("F13b Amazon no tiene dimensiones CRM (400)", s == 400)
+    s, b = rq("GET", "/api/v19/crm/kpi" + A + "&channel=farmacias&localidad=28079&from=2026-11-01&to=2026-12-31", ck=ap[0]); check("F13c filtros de ubicación + periodo por HTTP", s == 200 and json.loads(b)["ventas_netas_cents"] == 100000 and json.loads(b)["unidades"] == 40)
     s, _ = rq("GET", "/api/v19/crm/kpi" + A + "&channel=tiktok", ck=ap[0]); s2, _ = rq("GET", "/api/v19/crm/kpi" + A + "&region=" + "x" * 80, ck=ap[0]); s3, _ = rq("GET", "/api/v19/crm/kpi" + A + "&vendedor_ref=a%20b", ck=ap[0])
     check("F14 canal fuera de taxonomía, filtro largo o con caracteres no permitidos ⇒ 400", (s, s2, s3) == (400, 400, 400), (s, s2, s3))
     s, b = rq("GET", "/api/v19/crm/estados" + A, ck=ap[0]); check("F15 estados de cadena por HTTP: solo recuentos, sin ids de origen ni PII", s == 200 and json.loads(b)["cadenas_por_estado"] == {"cobro_parcial": 1, "facturado": 3, "pedido": 1} and not re.search(rb"(@|iban|nombre|F1|P1)", b, re.I), b[:200])
     bad = []
     for m in ("POST", "PUT"):
-        for p in ("/api/v19/inventario", "/api/v19/inventario/detalle", "/api/v19/plan", "/api/v19/crm/kpi", "/api/v19/crm/estados", "/api/v19/pedidos"):
+        for p in ("/api/v19/inventario", "/api/v19/inventario/detalle", "/api/v19/plan", "/api/v19/crm/kpi", "/api/v19/crm/estados", "/api/v19/crm/dimensiones", "/api/v19/pedidos"):
             s, _ = rq(m, p + A, {"x": 1}, ck=ap[0], csrf=ap[1])
             if 200 <= s < 300: bad.append((m, p, s))
     check("F16 sin rutas de escritura: ningún POST/PUT 2xx", not bad, bad)
