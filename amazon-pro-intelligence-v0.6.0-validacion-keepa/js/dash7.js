@@ -209,7 +209,7 @@
       else if (t.id === 'f7From') F.from = t.value; else if (t.id === 'f7To') F.to = t.value; else if (t.id === 'f7Gran') F.gran = t.value; else if (t.id === 'f7Chan') { F.channel = t.value; F.x = {}; F.mk = ''; loadDim(F.channel); } else if (t.id === 'f7Mk') F.mk = t.value; else if (ADVF[t.id]) { const a = ADVF[t.id][0]; if (t.value) F.x[a] = t.value; else delete F.x[a]; } render();
     });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#f7Reset')) { Object.assign(F, { line: 'all', sub: 'all', product: 'all', region: 'all', country: 'all', period: 'mes', from: '', to: '', gran: 'dia', channel: 'amazon', x: {}, mk: '' }); render(); } });
-    document.addEventListener('toggle', (e) => { if (e.target && e.target.id === 'adv7') ADV = e.target.open; }, true);
+    document.addEventListener('click', (e) => { const sm = e.target.closest && e.target.closest('#adv7 > summary'); if (sm) ADV = !sm.parentElement.open; }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('c7full')) { $('#chat7card').classList.remove('full'); document.body.classList.remove('c7full'); } });
   }
   function onShow(id) { document.body.classList.toggle('dash7on', id === 'hoy' || id === 'bench'); if (id === 'hoy') render(); }
