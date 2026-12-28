@@ -14,7 +14,7 @@ Código: `backend/canales018.py` · Contrato: `contratos/canales_v1.schema.json`
 ## 2. Dimensiones compartidas (configurables)
 entidad legal · cuenta autorizada · **canal transaccional** · subcanal/marketplace · división · marca · SKU maestro · país · periodo · moneda.
 **Canal ≠ marca ≠ tipo de cliente ≠ fuente de adquisición.** ACTIVCORE es línea/marca, **no** canal (el contrato lo rechaza como `channel`).
-Taxonomía inicial (`CANALES`, ampliable por configuración): Amazon (ES/FR/DE/IT), Web propia PhiVital, Farmacias, Parafarmacias, Tiendas de suplementos/herbolarios, Gimnasios, Distribuidores, B2B directo, Otros.
+Taxonomía (`CANALES_DEFECTO`, corrección de José 28/12): **exactamente cinco canales** — Amazon (ES/FR/DE/IT), Farmacias, Parafarmacias, Web propia (`web-propia`) y Distribución B2B (`distribucion-b2b`); sin «Otros» por defecto (extensiones: configuración, decisión posterior). «Suplementos deportivos» es **familia/producto**, no canal: canal, división, marca y SKU son ejes independientes.
 
 ## 3. Contrato V1 (versionado, mock)
 - **Idempotencia:** `source_system|legal_entity|source_transaction_id|source_line_id` + `version`. Mismo `version` = reintento (ignorado); mayor = actualiza; menor = obsoleto.
@@ -33,7 +33,7 @@ Rutas de **solo lectura** `/api/v18/{canales,kpi,export,caso}`: **deshabilitadas
 |---|---|---|---|---|
 | Amazon ES/FR/DE/IT | Seller Central (solo getCatalogItem real permitido) | por decidir | SKU maestro ↔ ASIN | mock |
 | Web propia PhiVital | tienda online AHT | por decidir | SKU maestro | no conectado |
-| Farmacias / Parafarmacias / Herbolarios / Gimnasios | CRM de Sergio / ERP | Sergio (por confirmar) | SKU maestro ↔ código cliente | no conectado |
+| Farmacias / Parafarmacias / Distribución B2B / Web propia (si procede) | CRM de Sergio / ERP | Sergio (por confirmar) | SKU maestro ↔ código cliente | no conectado |
 | Distribuidores / B2B | ERP/facturación | por decidir | SKU maestro | mock (fixture) |
 
 ## 6. Decisiones pendientes para Sergio
@@ -74,3 +74,11 @@ Evidencia negativa (código anterior, `/tmp/pro015/neg018b.txt`): fallan I1, I1b
 
 ## 11. Suite legacy `tests/dash7_test.py` / `dash7_auth_test.py`
 Tenían un `SyntaxError` (comentarios `#` insertados en mitad de una expresión, desde 013/014). **Corregida la sintaxis**: `dash7_auth_test` 13/13 OK. `dash7_test` ahora ejecuta 95/98: los 3 fallos (filtros de línea/región por viewport) son **preexistentes** (idénticos en `candidate/pro-015`): la prueba es anterior a la UI actual. **Exclusión justificada del CI** (sin cambios): esos aspectos los cubren `dash_e2e_013_test` y `canal_e2e_018_test` en CI; actualizar sus expectativas legacy queda como deuda declarada. Nota: esta prueba reescribe `docs/rediseno/capturas/*.png` al ejecutarse (no se versionan cambios).
+
+## 12. Taxonomía de cinco canales (28/12) — IDs heredados
+| ID anterior | Tratamiento | Sugerencia (NO aplicada) |
+|---|---|---|
+| `web-phivital` | «sin_asignar» | `web-propia` |
+| `distribuidores`, `b2b` | «sin_asignar» (evita B2B doble) | `distribucion-b2b` |
+| `suplementos-herbolarios`, `gimnasios`, `otros` | «sin_asignar» | sin equivalente: decide el titular |
+Un registro con id heredado **no se reclasifica, no entra en KPI/export ni se suma**: se anota en `Libro.sin_asignar` (id heredado + sugerencia, sin importes ni datos) para revisión humana; ids desconocidos distintos de estos siguen siendo rechazo. Sin migración destructiva (el libro es mock en memoria; sin cambios de BD ni de persistencia ⇒ no se repite la prueba de compatibilidad 6/6). Pruebas J1–J7 (`pro018_canales_test` 98/98) y E2E 22/22 con las etiquetas nuevas. Los requisitos de CRM, inventario y UX posteriores son **diseño futuro**, no implementados aquí.

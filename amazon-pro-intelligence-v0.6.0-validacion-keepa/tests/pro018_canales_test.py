@@ -27,12 +27,12 @@ sch = json.load(open(os.path.join(ROOT, "contratos", "canales_v1.schema.json"), 
 check("A2 el JSON Schema declara additionalProperties=false y cubre los campos del contrato", sch["additionalProperties"] is False and set(sch["properties"]) == C._CAMPOS and set(sch["required"]) == C._OBLIG)
 check("A2b los campos de cada fixture son un subconjunto del esquema", all(set(x) <= set(sch["properties"]) for x in FX))
 hostiles = [None, [], "x", 5, {}, base(email="a@b.c"), base(nombre="Ana"), base(customer_id="9"), base(extra=1), base(schema_version="2"), base(kind="refund"), base(channel="tiktok"), base(subchannel="XX"),
-            base(channel="web-phivital", subchannel="ES"), base(division="activcore"), base(net_amount_cents=1.5), base(net_amount_cents=True), base(net_amount_cents="100"), base(units=None), base(version=0),
+            base(channel="web-propia", subchannel="ES"), base(division="activcore"), base(net_amount_cents=1.5), base(net_amount_cents=True), base(net_amount_cents="100"), base(units=None), base(version=0),
             base(version=True), base(date="2026-02-30"), base(date="10/11/2026"), base(country="es"), base(currency="EURO"), base(sku="a b"), base(sku="x" * 65), base(cogs_cents=-1), base(cogs_cents="1"),
             base(kind="reversal"), base(reverses="K|K|K|K"), base(net_amount_cents=10 ** 15), {k: v for k, v in base().items() if k != "net_amount_cents"}]
 check("A3 %d entradas hostiles rechazadas sin excepción" % len(hostiles), all(C.validar(h)[1] is not None for h in hostiles), [i for i, h in enumerate(hostiles) if C.validar(h)[1] is None])
-check("A4 ACTIVCORE como canal se rechaza (es marca/línea, no canal)", C.validar(base(channel="activcore"))[1] is not None and C.validar(base(brand="ACTIVCORE", channel="web-phivital", subchannel=""))[1] is None)
-check("A5 taxonomía inicial completa y Amazon ES/FR/DE/IT", set(C.taxonomia()) >= {"amazon", "web-phivital", "farmacias", "parafarmacias", "suplementos-herbolarios", "gimnasios", "distribuidores", "b2b", "otros"} and C.taxonomia()["amazon"]["sub"] == ["ES", "FR", "DE", "IT"])
+check("A4 ACTIVCORE como canal se rechaza (es marca/línea, no canal)", C.validar(base(channel="activcore"))[1] is not None and C.validar(base(brand="ACTIVCORE", channel="web-propia", subchannel=""))[1] is None)
+check("A5 taxonomía = EXACTAMENTE cinco canales (Amazon, Farmacias, Parafarmacias, Web propia, Distribución B2B), sin «Otros»; Amazon ES/FR/DE/IT", set(C.taxonomia()) == {"amazon", "farmacias", "parafarmacias", "web-propia", "distribucion-b2b"} and [v["l"] for v in C.taxonomia().values()] == ["Amazon", "Farmacias", "Parafarmacias", "Web propia", "Distribución B2B"] and C.taxonomia()["amazon"]["sub"] == ["ES", "FR", "DE", "IT"])
 # ---------------------------------------------------------------- B. idempotencia, versiones, anulaciones, conciliación
 L = C.Libro(); r1 = base()
 check("B1 alta nueva, reintento idéntico = duplicado, versión menor = obsoleto, versión mayor = actualizado",
@@ -76,18 +76,18 @@ check("D2 una fuente «real» no se puede registrar (fuera de alcance, NO-GO)", 
 try: C.Registro().alta("tiktok", C.NoConectada()); ok = False
 except ValueError: ok = True
 check("D3 canal desconocido no se registra", ok)
-check("D4 el CRM es NoConectada por definición (no sustituye al CRM de Sergio)", C.Registro().fuente("b2b").estado == "no_conectado")
+check("D4 el CRM es NoConectada por definición (no sustituye al CRM de Sergio)", C.Registro().fuente("distribucion-b2b").estado == "no_conectado")
 check("D5 aislamiento de modos: la fuente mock nunca se anuncia como real", reg_mock([base()]).fuente("amazon").estado == "simulacion")
 # ---------------------------------------------------------------- E. exportación agregada sin PII y caso de coworker
 reg = C.Registro()
-for ch in ("amazon", "web-phivital", "distribuidores"): reg.alta(ch, C.FuenteMock([x for x in FX if x["channel"] == ch], habilitada=True))
+for ch in ("amazon", "web-propia", "distribucion-b2b"): reg.alta(ch, C.FuenteMock([x for x in FX if x["channel"] == ch], habilitada=True))
 ex = C.exportar_agregado(reg, "amazon", filtros={"account": "catalogo-aht"}); txt = json.dumps(ex)
 check("E1 exportación solo agregados: sin ids de origen/transacción/línea/cadena ni entidad", not re.search(r"source_|doc_chain|legal_entity|T1|A-\d", txt) and ex["filas"])
 check("E2 la exportación no contiene campos con apariencia de PII", not C.PROHIBIDOS_PII.search(" ".join(ex["filas"][0].keys())))
 check("E3 export de canal no conectado: filas vacías, sin ceros inventados", C.exportar_agregado(C.Registro(), "farmacias")["filas"] == [])
 check("E4 coste ausente en una línea ⇒ cogs_cents None en el agregado, con recuento", any(f["cogs_cents"] is None and f["lines_missing_cogs"] for f in ex["filas"]))
 c1 = C.caso_coworker(reg, {"channel": "farmacias"}); check("E5 caso: canal no conectado ⇒ abstención y revisión humana, sin recomendación", c1["recomendacion"] is None and "abstención" in c1["motivo"] and c1["revision_humana"] and not c1["accion_automatica"])
-c2 = C.caso_coworker(reg, {"channel": "web-phivital"}); check("E6 caso: pocas líneas ⇒ abstención por datos insuficientes", c2["recomendacion"] is None and "insuficientes" in c2["motivo"])
+c2 = C.caso_coworker(reg, {"channel": "web-propia"}); check("E6 caso: pocas líneas ⇒ abstención por datos insuficientes", c2["recomendacion"] is None and "insuficientes" in c2["motivo"])
 c3 = C.caso_coworker(reg, {"channel": "amazon"}); check("E7 caso: coste no determinable ⇒ abstención", c3["recomendacion"] is None and "coste no determinable" in c3["motivo"])
 reg2 = reg_mock([base(source_transaction_id="X%d" % i, doc_chain_id="X%d" % i) for i in range(4)])
 c4 = C.caso_coworker(reg2, {}); c5 = C.caso_coworker(reg2, {})
@@ -137,7 +137,7 @@ try:
     dif = [i for i, c in enumerate(casos) if (ok_val(c) and not ok_sch(c)) or (not ok_sch(c) and ok_val(c))]
     solo_forma = [i for i, c in enumerate(casos) if ok_sch(c) and not ok_val(c)]
     check("H4c paridad en %d casos: todo lo que el validador acepta cumple el esquema, y todo lo que el esquema rechaza lo rechaza el validador" % len(casos), not dif, dif)
-    check("H4d lo que el esquema deja pasar y el validador rechaza es SOLO semántica de configuración (canal/subcanal fuera de taxonomía)", {casos[i].get("channel") for i in solo_forma} | {casos[i].get("subchannel") for i in solo_forma} <= {"tiktok", "XX", "amazon", "ES", "", "web-phivital"} and all(casos[i].get("channel") == "tiktok" or casos[i].get("subchannel") == "XX" or casos[i]["kind"] == "reversal" for i in solo_forma), solo_forma)
+    check("H4d lo que el esquema deja pasar y el validador rechaza es SOLO semántica de configuración (canal/subcanal fuera de taxonomía)", {casos[i].get("channel") for i in solo_forma} | {casos[i].get("subchannel") for i in solo_forma} <= {"tiktok", "XX", "amazon", "ES", "", "web-propia"} and all(casos[i].get("channel") == "tiktok" or casos[i].get("subchannel") == "XX" or casos[i]["kind"] == "reversal" for i in solo_forma), solo_forma)
 except ImportError:
     check("H4c paridad esquema/validador (jsonschema no instalado: NO PROBADO)", True)
 kn = C.kpi(reg_([base(), base(source_transaction_id="T2", doc_chain_id="T2")]), {})
@@ -182,8 +182,8 @@ try:
     s, _ = rq("GET", U + "&channel=tiktok", ck=ap[0]); check("F6 canal fuera de taxonomía ⇒ 400", s == 400, s)
     s, _ = rq("GET", "/api/v18/kpi?account=activcore-eu", ck=ap[0]); check("F7 cuenta no asignada al aprobador ⇒ 403", s == 403, s)
     s, _ = rq("GET", U, ck=vw[0]); check("F8 viewer sin acceso a la cuenta ⇒ 403 (no amplía la ACL)", s in (401, 403), s)
-    s, b = rq("GET", U + "&channel=web-phivital&division=phivital", ck=ad[0]); j = json.loads(b) if s == 200 else {}
-    check("F9 admin con filtros: web propia PhiVital", s == 200 and j["ventas_netas_cents"] == 36000 and j["channel"] == "web-phivital", (s, b[:120]))
+    s, b = rq("GET", U + "&channel=web-propia&division=phivital", ck=ad[0]); j = json.loads(b) if s == 200 else {}
+    check("F9 admin con filtros: Web propia", s == 200 and j["ventas_netas_cents"] == 36000 and j["channel"] == "web-propia", (s, b[:120]))
     s, b = rq("GET", "/api/v18/export?account=catalogo-aht&channel=amazon", ck=ap[0]); check("F10 exportación agregada por HTTP sin ids de origen", s == 200 and not re.search(rb"source_|doc_chain|legal_entity", b), s)
     s, b = rq("GET", "/api/v18/export?account=catalogo-aht&channel=amazon&scope=consolidado", ck=ap[0]); j = json.loads(b) if s == 200 else {}
     check("F10b export consolidado solo con scope=consolidado y etiquetado; por defecto el ámbito es la cuenta seleccionada", s == 200 and j["ambito"] == "consolidado" and json.loads(rq("GET", "/api/v18/export?account=catalogo-aht&channel=amazon", ck=ap[0])[1])["ambito"] == "cuenta:catalogo-aht")
@@ -208,7 +208,7 @@ try:
 finally:
     app.shutdown(); app.server_close(); t.join(5)
 # ---------------------------------------------------------------- I. revisión independiente 27/12 (5 casos, prueba NEGATIVA antes de corregir)
-def kp(recs, **f): return C.kpi(reg_mock(recs), f)
+def kp(recs, **f): return C.kpi(reg_mock(recs, f.get("channel", "amazon")), f)
 Li = C.Libro(); r1 = [Li.ingerir(base(account="A")), Li.ingerir(base(account="B"))]
 check("I1 misma clave de origen en cuentas A/B ⇒ dos registros independientes (sin colisión ni línea perdida)", r1 == ["nuevo", "nuevo"] and len(Li.reg) == 2 and Li.conflictos == 0)
 Li2 = C.Libro(); Li2.ingerir(base(account="A")); Li2.ingerir(base(account="B")); Li2.ingerir(base(kind="reversal", account="B", source_transaction_id="R", reverses=C.clave(base()), net_amount_cents=-1000, units=-2))
@@ -232,4 +232,19 @@ check("I4c cobro posterior al periodo excluido", k4c["cobrado_cents"] == 0)
 PAY = base(kind="payment", source_transaction_id="P1", doc_chain_id="C1", net_amount_cents=1000, units=0)
 k5 = kp([base(source_transaction_id="F1", doc_chain_id="C1"), PAY, base(kind="reversal", source_transaction_id="RP", doc_chain_id="C1", reverses=C.clave(PAY), net_amount_cents=-1000, units=0)])
 check("I5 pago anulado ⇒ no es cobro (0)", k5["cobrado_cents"] == 0)
+# ---------------------------------------------------------------- J. taxonomía de 5 canales (José 28/12): sin B2B doble, IDs antiguos sin reclasificar, ejes independientes
+Lj = C.Libro()
+res = [Lj.ingerir(base(channel=c)) for c in ("web-phivital", "distribuidores", "b2b", "suplementos-herbolarios", "gimnasios", "otros")]
+check("J1 IDs de canal antiguos ⇒ «sin_asignar» (no entran en el libro, no se reclasifican ni se suman)", res == ["sin_asignar"] * 6 and Lj.reg == {} and len(Lj.sin_asignar) == 1 and Lj.rechazos == [])
+check("J2 trazabilidad: se conserva id heredado y sugerencia NO aplicada; sin importes ni datos del registro", all(set(v) == {"canal_heredado", "sugerencia_no_aplicada"} for v in Lj.sin_asignar.values()))
+Lk = C.Libro()
+for c, t in (("web-phivital", "T1"), ("distribuidores", "T2"), ("b2b", "T3")): Lk.ingerir(base(channel=c, source_transaction_id=t, doc_chain_id=t))
+check("J3 los tres ids B2B/web antiguos: cero ventas en KPI de «Distribución B2B» y «Web propia» (nada se suma en silencio)", C.kpi(reg_mock([]), {"channel": "distribucion-b2b"})["estado"] != "simulacion" and Lk.vigentes() == [] and len(Lk.sin_asignar) == 3)
+check("J4 un id desconocido que NO es heredado sigue siendo rechazo (no sin_asignar)", C.Libro().ingerir(base(channel="tiktok")) == "rechazado")
+Ld = C.Libro(); Ld.ingerir(base(channel="distribucion-b2b", subchannel="")); r2 = Ld.ingerir(base(channel="farmacias", subchannel=""))
+check("J5 sin doble contabilización: la MISMA transacción de origen en dos canales ⇒ conflicto, no suma doble", r2 == "conflicto" and len(Ld.vigentes()) == 1 and Ld.conflictos == 1)
+ka = kp([base(channel="web-propia", subchannel="", division="phivital", sku="SKU-A", source_transaction_id="X1", doc_chain_id="X1"), base(channel="web-propia", subchannel="", division="cosm", sku="SKU-B", source_transaction_id="X2", doc_chain_id="X2", net_amount_cents=300, units=1)], channel="web-propia")
+kb = kp([base(channel="web-propia", subchannel="", division="phivital", sku="SKU-A", source_transaction_id="X1", doc_chain_id="X1"), base(channel="web-propia", subchannel="", division="cosm", sku="SKU-B", source_transaction_id="X2", doc_chain_id="X2", net_amount_cents=300, units=1)], channel="web-propia", division="cosm")
+check("J6 ejes independientes: el canal no arrastra división/familia/SKU y la división filtra dentro del canal (1300 → 300)", ka["ventas_netas_cents"] == 1300 and kb["ventas_netas_cents"] == 300)
+check("J7 «Suplementos deportivos» no es canal: rechazado como canal y aceptado como valor de familia/marca no confundido", C.validar(base(channel="suplementos-deportivos"))[1] is not None and C.validar(base(channel="amazon", brand="SUP-DEPORTIVOS"))[1] is None)
 _out.write("%d/%d OK\n" % (sum(R), len(R))); sys.exit(0 if all(R) else 1)

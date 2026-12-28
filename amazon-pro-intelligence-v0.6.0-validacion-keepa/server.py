@@ -143,7 +143,7 @@ def _registro_canales():
     if _CH18_REG[0] is None:
         fx = _json18.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "contratos", "canales_v1_fixture_sintetico.json"), encoding="utf-8"))["registros"]
         reg = CH18.Registro()
-        for ch in ("amazon", "web-phivital", "distribuidores"):
+        for ch in ("amazon", "web-propia", "distribucion-b2b"):
             reg.alta(ch, CH18.FuenteMock([x for x in fx if x["channel"] == ch], habilitada=True))
         _CH18_REG[0] = reg
     return _CH18_REG[0]

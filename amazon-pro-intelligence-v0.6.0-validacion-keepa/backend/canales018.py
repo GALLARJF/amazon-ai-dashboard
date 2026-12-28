@@ -17,15 +17,15 @@ CANAL_DEFECTO = "amazon"
 # Taxonomía inicial CONFIGURABLE (canal → subcanales/marketplaces). Añadir canales = añadir entradas, no código.
 CANALES_DEFECTO = {
     "amazon": {"l": "Amazon", "tipo": "marketplace", "sub": ["ES", "FR", "DE", "IT"]},
-    "web-phivital": {"l": "Web propia PhiVital", "tipo": "web", "sub": []},
     "farmacias": {"l": "Farmacias", "tipo": "offline", "sub": []},
     "parafarmacias": {"l": "Parafarmacias", "tipo": "offline", "sub": []},
-    "suplementos-herbolarios": {"l": "Tiendas de suplementos / herbolarios", "tipo": "offline", "sub": []},
-    "gimnasios": {"l": "Gimnasios", "tipo": "offline", "sub": []},
-    "distribuidores": {"l": "Distribuidores", "tipo": "b2b", "sub": []},
-    "b2b": {"l": "B2B directo", "tipo": "b2b", "sub": []},
-    "otros": {"l": "Otros", "tipo": "otros", "sub": []},
-}
+    "web-propia": {"l": "Web propia", "tipo": "web", "sub": []},
+    "distribucion-b2b": {"l": "Distribución B2B", "tipo": "b2b", "sub": []},
+}   # EXACTAMENTE cinco canales comerciales (corrección de José 28/12). Sin «Otros» por defecto; las extensiones se decidirán después (configuración, no código).
+# IDs de canal de la taxonomía ANTERIOR: NO se reclasifican en silencio ni se suman. Un registro con uno de estos ids queda «sin_asignar» (trazable, fuera de KPI/exportaciones) hasta revisión humana.
+# El valor es solo una SUGERENCIA informativa para esa revisión (None = sin equivalente en la taxonomía actual); no se aplica automáticamente.
+CANALES_HEREDADOS = {"web-phivital": "web-propia", "distribuidores": "distribucion-b2b", "b2b": "distribucion-b2b",
+                     "suplementos-herbolarios": None, "gimnasios": None, "otros": None}
 _CACHE = [None, None]
 
 
@@ -110,9 +110,13 @@ def _k(r):
 class Libro:
     """Libro de registros con deduplicación, reintentos, versionado, CONFLICTOS y anulaciones. En memoria; solo mock.
     Reconciliación por cuenta + entidad + sistema + canal + cadena + SKU: nunca se mezclan ámbitos."""
-    def __init__(self): self.reg = {}; self.rechazos = []; self.conflictos = 0
+    def __init__(self): self.reg = {}; self.rechazos = []; self.conflictos = 0; self.sin_asignar = {}
 
     def ingerir(self, r):
+        if isinstance(r, dict) and isinstance(r.get("channel"), str) and r["channel"] in CANALES_HEREDADOS and r["channel"] not in taxonomia():
+            ref = "|".join(str(r.get(c)) for c in ("source_system", "legal_entity", "account", "source_transaction_id", "source_line_id"))
+            self.sin_asignar[ref] = {"canal_heredado": r["channel"], "sugerencia_no_aplicada": CANALES_HEREDADOS[r["channel"]]}   # sin importes ni datos del registro
+            return "sin_asignar"
         o, e = validar(r)
         if e: self.rechazos.append(e); return "rechazado"
         k = _k(o); cur = self.reg.get(k)
