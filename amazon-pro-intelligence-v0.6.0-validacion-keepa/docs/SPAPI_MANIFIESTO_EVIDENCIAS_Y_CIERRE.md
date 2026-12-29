@@ -14,9 +14,9 @@
 | E05 | Auditoría encadenada y copias consistentes | `ensayo_seguridad` (audit_rows=7, verify_audit) | [V]/[S] | Claude | Cumplido (mecanismo) |
 | E06 | Copia externa cifrada AES-256-GCM + RSA-OAEP ≥3072 | `ensayo_seguridad`, `migracion_segura_test` (claves de ensayo) | [V]/[S] | Claude | Cumplido (mecanismo) |
 | E07 | **Restauración real con RSA v2** (copia operacional PR28: integridad True, 75 filas de auditoría) | Captura aportada por José | **[O]** | José | **No verificada de forma independiente**; falta SHA-256 del `.aht`, UTC y equipo (ver §3) |
-| E08 | **Staging Frankfurt** (región, SHA desplegado) | Capturas del panel de Render aportadas por José | **[O]** | José | **No verificado**: falta cotejar SHA desplegado con `git ls-remote`, `/healthz` y región; **no es producción** |
-| E09 | Producción y staging antiguo en Oregón | `MATRIZ_FRANKFURT.md` §0 (declarado por AHT) | [O] | José | Sin captura archivada; no confundir con E08 |
-| E10 | Custodia externa del `.aht` cifrado en Drive | José comunica la subida de la carpeta de seguridad | **[O]** | José | **No cerrada**: falta nombre/SHA-256 del archivo en Drive, cuenta/región, permisos nominales (no público) |
+| E08 | **Staging Frankfurt** (región, SHA desplegado) | Verificación independiente de ChatGPT en Render (solo lectura, 30/12/2026) + cotejo propio del SHA con `git ls-remote` | **[V]** | ChatGPT / Claude | **PASS parcial:** servicio `amazon-pro-intelligence-staging-fra`, región Frankfurt, rama `candidate/admin-ui-012`, LIVE 16/12/2026, SHA `b63005372c1add9c7dcb128d2bc2218c03305695` (**coincide con la punta remota** de la rama), autodeploy desactivado, disco 1 GB en `/data`, `/healthz` → `{"ok":true}`. **No es el candidato PR30; no desplegado; no es producción.** |
+| E09 | Producción y staging antiguo en Oregón | Confirmado por ChatGPT en Render (solo lectura, 30/12/2026): producción `amazon-pro-intelligence` y `amazon-pro-intelligence-staging-7cna` en Oregón | **[V]** | ChatGPT | **PASS**; ningún servicio modificado; no confundir con E08 |
+| E10 | Custodia externa del `.aht` cifrado en Drive | Verificación independiente de ChatGPT en metadatos de Drive (30/12/2026); no se descargó ni abrió el archivo ni se tocaron claves | **[V]** | ChatGPT | **PASS (copia cifrada + cotejo de huella):** `Frankfurt-PR28-2026-12-27-RSA-v2.aht`, 336296 bytes, SHA-256 `ff1227c30b4b1d19b6dea57c3ced64427c95dce6552d8b9159cc2f496968b4e7` idéntico al de creación/restauración local del 27/12; carpeta privada, `shared=false`, único permiso propietario nominal, sin acceso público. La copia anterior `Frankfurt-2026-12-15.aht` (307624 bytes) NO es la RSA v2. Sin identificadores de Drive en el repo. **La custodia de la clave sigue abierta: ver E11** |
 | E11 | Custodia independiente de la clave privada RSA v2 y custodio suplente | — | [P] | José | **Abierto** |
 | E12 | Plan de respuesta a incidentes V1.0 aprobado y notificación a Amazon ≤24 h documentada | `RESPUESTA_INCIDENTES_SP_API.md` (aprobación escrita 10/12, sin firma) | [V] documento · [O] aprobación | José | Aprobado documentalmente; **aprobación original sin archivar; suplente sin designar** |
 | E13 | Ejercicio del plan (simulacro local) | `ensayo_incidente_spapi`: detección→clasificación→contención→comunicación (sin envío)→recuperación = PASS | [V]/[S] | Claude | Realizado en local con datos ficticios (§2); **ensayo con el equipo: pendiente** |
@@ -24,7 +24,7 @@
 | E15 | RPO/RTO | Ensayo local: RPO ≈0,2 s / RTO ≈0,003 s (última ejecución archivada: 0,211 s / 0,003 s) con 1 registro posterior al snapshot perdido, BD sintética de 7 filas de auditoría | [S] | Claude | **Solo orientativo**; el RPO/RTO real exige restaurar E07 (§3) |
 | E16 | Secretos fuera del código y del repo; no existen credenciales SP-API ni app client | CI sin secretos; borrador del portal: «no se creó app ni credencial» | [V] repo · [O] portal | José | Cumplido en repo; portal sin verificar |
 | E17 | MFA y rotación de cuentas Seller Central, portal Solution Provider, Render, GitHub, Google | — | [P] | José | **Abierto** (capturas de ajustes sin datos personales) |
-| E18 | Proveedor: protecciones de red, cifrado de volumen/snapshots, retención de logs, DPA y subencargados (Render, Google, SMTP) | — | [P] | José / asesoría legal | **Abierto**; firewall/IDS-IPS/antimalware/segmentación **no demostrados** |
+| E18 | Proveedor: protecciones de red, cifrado de volumen/snapshots, retención de logs, DPA y subencargados (Render, Google, SMTP) | Documentación pública oficial de Render (DPA, discos, regiones, TLS) revisada por ChatGPT | **[V] parcial** | José / asesoría legal | **PARCIAL:** son declaraciones del proveedor, no auditoría independiente ni prueba de controles concretos. Pendiente: evaluación legal, subencargados, otras cuentas (Google, SMTP) y retención; firewall/IDS-IPS/antimalware/segmentación **no demostrados** |
 | E19 | Evaluación de transferencias internacionales | — | [P] | Privacidad/asesoría legal | **Abierto** |
 | E20 | Registro de IVA intracomunitario validado por Amazon | Informado como pendiente | [O] | José/Amazon | Pendiente externo |
 
@@ -49,11 +49,12 @@ Se mantiene la tabla de §7.5 de `SPAPI_PORTAL_CONCILIACION_SEGURIDAD.md`: **sol
 
 ## 5. Checklist de cierre y GO/NO-GO
 - [ ] E07 restauración real verificada con RPO/RTO medidos (§3.2)
-- [ ] E08 Frankfurt cotejado (región, SHA, `/healthz`) y separado de producción
-- [ ] E10/E11 custodia externa y de clave independientes + suplente
+- [x] E08 Frankfurt cotejado (región, SHA, `/healthz`) y separado de producción (PASS parcial: staging, no candidato PR30)
+- [x] E10 copia cifrada RSA v2 en Drive privado con SHA-256 coincidente
+- [ ] E11 custodia independiente de la clave RSA v2 + custodio suplente
 - [ ] E12 aprobación archivada, suplente, ensayo con el equipo
 - [ ] E14 canal de notificación real confirmado (con autorización)
-- [ ] E17 MFA/rotación de cuentas · E18/E19 proveedor y transferencias
+- [ ] E17 MFA/rotación de cuentas · E18 (parcial) / E19 proveedor y transferencias · E20 IVA: verificar directamente en Seller Central, sin presuponer estado
 - [ ] Respuestas del formulario contrastadas con el texto exacto del portal; las no acreditadas, pendientes
 - [ ] Autorización de Amazon al registro · **doble revisión** (Claude y ChatGPT) · autorización expresa de José
 **GO:** todos los puntos marcados. **NO-GO vigente** (sin SP-API real, sin credenciales, sin despliegue, sin merge).
