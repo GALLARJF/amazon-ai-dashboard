@@ -165,6 +165,44 @@ def _estado_pro19():
     return _P19[0]
 
 
+from backend import persist020 as PER20, ingesta020 as ING20
+_P20 = {"ldb": None, "cache": {}}
+
+
+def _persistente_activo():
+    """PRO-020: lectura del inventario PERSISTENTE. FAIL-CLOSED: bandera + STAGING + ruta de BD explícita. El servidor HTTP NUNCA escribe (ingesta solo por herramienta autorizada)."""
+    return os.environ.get("AMAZON_PRO_INVENTARIO_PERSISTENTE") == "1" and STAGING and bool(os.environ.get("AMAZON_PRO_INVENTARIO_DB"))
+
+
+def _ldb20():
+    if _P20["ldb"] is None: _P20["ldb"] = PER20.LedgerDB(os.environ["AMAZON_PRO_INVENTARIO_DB"], solo_lectura=True)
+    return _P20["ldb"]
+
+
+def _estado_pro20(acct):
+    """Estado de lectura de UNA cuenta desde la BD persistente (cacheado por la última secuencia de eventos/registros). Devuelve None si la BD no está migrada."""
+    ldb = _ldb20(); cx = ldb.cx()
+    try:
+        if cx.execute("SELECT COUNT(*) FROM mig020").fetchone()[0] < 2: return None
+        k = (acct, cx.execute("SELECT COALESCE(MAX(seq),0) FROM inv_event WHERE account=?", (acct,)).fetchone()[0], cx.execute("SELECT COALESCE(MAX(seq),0) FROM ing_registro WHERE account=?", (acct,)).fetchone()[0],
+             cx.execute("SELECT COUNT(*) FROM cat_item WHERE account=?", (acct,)).fetchone()[0])
+    except Exception: return None
+    c = _P20["cache"].get(acct)
+    if c is None or c["k"] != k:
+        ing = ING20.Ingestor(ldb, permitida=False); crm = ing.libro_cuenta(acct); ult = ldb.ultimo(acct)
+        corte = (os.environ.get("AMAZON_PRO_INVENTARIO_CORTE") or ((ult["ts"][:10] + "T23:59") if ult else _datetime.date.today().isoformat() + "T23:59"))
+        c = _P20["cache"][acct] = {"k": k, "ledger": ldb.ledger(acct), "ventas": list(crm.libro.reg.values()), "cfg": ldb.catalogo_cfg(acct), "crm": crm, "corte": corte, "persistente": True, "ing": ing}
+    return c
+
+
+def _fuente_resumen(e19, acct):
+    """Frescura y estado de las fuentes para la tarjeta (sin ids de origen ni payloads)."""
+    ef = e19["ing"].estado_fuentes(acct); ult = _ldb20().ultimo(acct); fs = [f for f in ef["fuentes"] if f["estado"] != "no_conectada"]
+    peor = "sin_datos" if not fs else ("desfasada" if any(f["estado"] in ("desfasada", "sin_datos", "deshabilitada") for f in fs) else "al_dia")
+    return {"modo": "persistente (SIMULACIÓN: datos sintéticos)", "estado": peor, "frescura_horas": max([f["frescura_horas"] for f in fs if f["frescura_horas"] is not None], default=None),
+            "ultimo_evento": None if not ult else ult["ts"], "conflictos_abiertos": ef["conflictos_abiertos"], "no_conectadas": [f["source"] for f in ef["fuentes"] if f["estado"] == "no_conectada"]}
+
+
 class Blocked(Exception):
     pass
 
@@ -715,17 +753,20 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/v18/export":   # ámbito EXPLÍCITO: la cuenta seleccionada (por defecto) o «consolidado» de las cuentas autorizadas; filtros siempre respetados
                 return self._json(CH18.exportar_agregado(reg, ch, auth, filtros=flt, consolidado=(q.get("scope") or [""])[0] == "consolidado"))
             return self._json(CH18.caso_coworker(reg, flt, cuentas_autorizadas=auth))
-        if path in ("/api/v19/inventario", "/api/v19/inventario/detalle", "/api/v19/plan", "/api/v19/crm/kpi", "/api/v19/crm/estados", "/api/v19/crm/dimensiones"):   # PRO-019: inventario + CRM mock, SOLO lectura, sintético, deshabilitado por defecto
+        if path in ("/api/v19/inventario", "/api/v19/inventario/detalle", "/api/v19/plan", "/api/v19/crm/kpi", "/api/v19/crm/estados", "/api/v19/crm/dimensiones", "/api/v20/fuentes", "/api/v20/conflictos", "/api/v20/conciliacion"):   # PRO-019: inventario + CRM mock, SOLO lectura, sintético, deshabilitado por defecto
             s = self._sess()
             if not s:
                 return
-            e19 = _estado_pro19()
+            e19 = _estado_pro19() if not _persistente_activo() else {"persistente_pendiente": True}
             if e19 is None:
                 return self._json({"error": "inventario/CRM no habilitados (mock desactivado)"}, 403)
             acct = (q.get("account") or [None])[0]
             if not acct or not st.can_access(s, acct):
                 return self._json({"error": "cuenta no autorizada"}, 403)
             auth = [acct] if s["role"] == "admin" else [a for a in (s.get("accounts") or []) if a == acct]   # ACL: SOLO la cuenta consultada (nunca el consolidado de otras cuentas)
+            if _persistente_activo():
+                e19 = _estado_pro20(acct)
+                if e19 is None: return self._json({"error": "persistencia de inventario no inicializada"}, 503)
             g19 = {}
             for k in ("product", "channel", "region", "provincia", "localidad", "vendedor_ref", "cliente_ref", "estado", "subchannel", "division", "country", "from", "to", "location", "lot"):
                 v = (q.get(k) or [None])[0]
@@ -737,10 +778,19 @@ class H(BaseHTTPRequestHandler):
             try: _datetime.date.fromisoformat(corte[:10])
             except ValueError: return self._json({"error": "fecha de corte no válida"}, 400)
             skus = list(e19["cfg"]["skus"])
+            if path.startswith("/api/v20/"):                                                    # PRO-020: solo con persistencia activa; solo lectura; sin payloads ni ids de origen
+                if not e19.get("persistente"): return self._json({"error": "persistencia de inventario no habilitada"}, 403)
+                if path == "/api/v20/fuentes": return self._json(dict(e19["ing"].estado_fuentes(acct), solo_lectura=True, etiqueta_demo="SIMULACIÓN"))
+                if path == "/api/v20/conflictos":
+                    cs = [{k: c[k] for k in ("id", "source", "kind", "detail", "state", "created_at")} for c in _ldb20().conflictos(acct, "todos")]
+                    return self._json({"conflictos": cs, "abiertos": sum(1 for c in cs if c["state"] == "abierto"), "solo_lectura": True})
+                return self._json(dict(e19["ing"].conciliar(acct, corte), solo_lectura=True))
             if path == "/api/v19/inventario":
                 cat = sorted(set(skus) | ({p["id"] for p in APP["catalog"].list(include_archived=False)} if (s["role"] == "admin" or st.can_access(s, "catalogo-aht")) else set()))
                 t = INV19.tarjeta_unidades(e19["ledger"], corte, auth, g19.get("product"), cat)
-                t["solo_lectura"] = True; t["etiqueta_demo"] = "SIMULACIÓN"; return self._json(t)
+                t["solo_lectura"] = True; t["etiqueta_demo"] = "SIMULACIÓN"
+                if e19.get("persistente"): t["fuente"] = _fuente_resumen(e19, acct)
+                return self._json(t)
             if path == "/api/v19/inventario/detalle":
                 r = e19["ledger"].saldo(corte, auth, item=g19.get("product"), ubicacion=g19.get("location"), lote=g19.get("lot"))
                 r["detalle"] = [x for x in r["detalle"] if x["item"] in skus]; return self._json({"corte": corte, "detalle": r["detalle"], "solo_lectura": True})
