@@ -1,6 +1,6 @@
 # Conciliación del expediente de seguridad (PR #10) con el cuestionario del Solution Provider Portal
 
-**Fecha:** 29/12/2026 · **Estado:** borrador para decisión de José. Documentación solamente: no se envía el formulario, no se crea app ni credencial, no se hacen llamadas a Amazon, no se toca producción. Sin secretos, NIF ni datos personales.
+**Fecha:** 29/12/2026 (v2 tras la revisión de ChatGPT del mismo día) · **Estado:** borrador para decisión de José. Documentación solamente: no se envía el formulario, no se crea app ni credencial, no se hacen llamadas a Amazon, no se toca producción. Sin secretos, NIF ni datos personales.
 **Base:** PR #10 (`ccc47a96…`, congelado; este documento va en una rama apilada, sin modificarlo). **Hechos de la cuenta** (Seller Central, borrador del portal con alcance `getCatalogItem` / `summaries`, ASIN propios, Amazon ES, rol Product Listing, dos respuestas «No») los aporta José el 29/12; **no están verificados desde este repositorio** y no he visto el portal: la redacción de cada pregunta debe contrastarse con el texto exacto en pantalla.
 
 Leyenda de estado: **VERIFICABLE** (hay código/test/documento en el repo) · **PARCIAL** · **PENDIENTE** (falta evidencia o acción humana) · **NO DEMOSTRADO** (no hay evidencia; no se puede afirmar).
@@ -65,3 +65,58 @@ Regla: las pruebas sandbox nunca usan credenciales de producción ni se mezclan 
 **GO para crear credenciales/app:** lo anterior + aprobación del registro por Amazon + custodio de secretos designado + `preflight_primera_llamada` en limpio + autorización expresa. Primera llamada real solo con las puertas abiertas una a una.
 **GO para producción:** cierre 4 (restauración real), 7 (Frankfurt aceptado) y 8, despliegue del SHA exacto aprobado, rollback acordado.
 **NO-GO vigente** mientras falte cualquiera de los anteriores. Sin merge, despliegue, gasto ni acceso real en esta fase.
+
+## 7. Ampliación v2 (revisión de ChatGPT, 29/12/2026)
+
+### 7.1 Entornos: evidencias SEPARADAS (no confundir ubicaciones)
+| Entorno | Región | Evidencia | Estado | Qué NO se puede afirmar |
+|---|---|---|---|---|
+| **Producción** `amazon-pro-intelligence` | **Oregón (EE. UU.)** | `MATRIZ_FRANKFURT.md` §0: evidencia del panel aportada por AHT (no verificable desde el repo); falta archivar la captura | Evidencia declarada, **sin captura archivada** | Que esté en la UE; que la infraestructura del proveedor esté verificada |
+| **Staging antiguo** `…-staging-7cna` | **Oregón (EE. UU.)** | Ídem | Ídem | Ídem |
+| **Staging Frankfurt** (servicio nuevo, probado antes según ChatGPT/José) | Frankfurt (UE) | **Ninguna en este repositorio**: no hay URL, región del panel, SHA desplegado ni resultado de pruebas archivados; yo no lo he visto | **PENDIENTE de archivar** (captura de región, SHA desplegado, `/healthz`, resultado de las pruebas, fecha) | Que producción esté en Frankfurt; que Frankfurt elimine por sí solo las transferencias; que la infraestructura del proveedor (red, cifrado de volumen) esté verificada |
+Regla: en el formulario cada afirmación de ubicación se refiere a un entorno concreto con su evidencia. Hasta archivar la prueba de Frankfurt y decidir la migración de producción, no se declara ubicación UE para producción.
+
+### 7.2 Copia operacional con clave RSA v2 (evidencia real) frente a claves de ensayo
+| Concepto | Claves de ENSAYO (CI/PRO-020) | Copia operacional PR28 con RSA v2 (José) |
+|---|---|---|
+| Qué demuestra | Que el mecanismo (AES-GCM + RSA-OAEP ≥3072) cifra, restaura y conserva el saldo/huella | Que **una copia real** se creó y restauró en local: `integridad=True`, **75 filas de auditoría** (según captura aportada por José/ChatGPT) |
+| Verificado por mí | Sí (tests reproducibles) | **No**: no he visto la captura, la clave ni el `.aht`; se toma como evidencia declarada |
+| Qué NO demuestra | Restauración real, custodia, RPO/RTO | **Custodia externa en Drive, custodia independiente de la clave nueva, cifrado de volumen, RPO/RTO, restauración en el servicio definitivo** |
+Para archivar sin secretos: SHA-256 del `.aht`, fecha/hora UTC, tamaño, resultado literal de `verificar`, nº de filas de auditoría (75), equipo donde se restauró y confirmación de que la clave privada no está en el servicio ni en Drive. **Estado de custodia: NO cerrado** hasta confirmación verificable de (a) ubicación del `.aht` cifrado en Drive corporativo y región de la cuenta y (b) custodio y lugar de la clave privada nueva, independientes entre sí.
+
+### 7.3 Controles reales frente a no demostrados (resumen)
+| REALES (verificables) | NO DEMOSTRADOS / pendientes |
+|---|---|
+| Acceso por roles + MFA TOTP + política de contraseñas (código y tests) | Firewall, IDS/IPS, antimalware, segmentación (proveedor / equipos) |
+| HTTPS obligatorio y HSTS en la aplicación; salida limitada a `getCatalogItem` | TLS mínimo y certificado del dominio definitivo |
+| Auditoría encadenada, copias consistentes, mecanismo de copia cifrada | Cifrado de volumen/snapshots; custodia externa; RPO/RTO reales |
+| Alcance cerrado (solo lectura, ASIN propios, sin PII) | Ejercicio operativo del plan de incidentes; SMTP real; suplente |
+| Plan de incidentes y notificación a Amazon **aprobados documentalmente** (V1.0, 10/12) | MFA/rotación de cuentas Amazon y proveedor; DPA/subencargados; Frankfurt acreditado |
+**Plan aprobado ≠ ejercicio operativo:** la aprobación escrita (sin firma) no equivale a haberlo probado.
+
+### 7.4 Ensayo INOCUO propuesto (incidente, recuperación y canal de notificación)
+Todo con datos y entorno desechables; **nada se envía a Amazon** (`security@amazon.com` no se usa en el ensayo: solo se redacta el borrador) y no se revela ningún secreto.
+1. **Simulacro de incidente (sin red):** `python -m tools.ensayo_incidente_spapi` con aviso FICTICIO. Medir tiempo de clasificación y decisión de comunicación (decidir «notificaría», sin enviar). Archivar: hora UTC, gravedad asignada, decisión, tiempo.
+2. **Canal de notificación:** `python -m tools.simulacro_alerta --to DIRECCION_INTERNA` **sin** `--confirmar-envio` (solo muestra asunto y `Message-ID`, sin conexión). Con autorización expresa de José, una única ejecución con `--confirmar-envio` a una dirección interna ya configurada (mensaje `[SIMULACRO]`). Éxito = recepción confirmada por el destinatario nominal y el suplente. Si falla, queda como pendiente; no se declara el canal operativo.
+3. **Recuperación:** en estación de confianza, restaurar la copia RSA v2 en una BD **nueva** (`copia_externa restore … --sha256`), comprobar `integridad=True` y 75 filas de auditoría, revocación de sesiones previas, y registrar hora de inicio/fin (RTO) y antigüedad de la copia (RPO). Ninguna clave se pega en el chat ni en el repo.
+4. **Cierre:** acta con fecha, participantes (responsable y suplente), resultados y acciones; solo entonces la respuesta del formulario puede decir «ensayado».
+Criterio de éxito común: todos los pasos reproducibles, sin secretos en logs, y fallos registrados como acciones correctivas.
+
+### 7.5 Respuestas del formulario: conciliación con evidencia (no se envía nada)
+| Tema | Respuesta propuesta | Evidencia | Decisión |
+|---|---|---|---|
+| Firewall / IDS-IPS / antimalware / segmentación | **Pendiente**; no responder «Sí» | Ninguna | PENDIENTE |
+| Acceso por función | Sí (roles y MFA en la aplicación) | tests RBAC/MFA | RESPONDER tras listar usuarios reales |
+| Cifrado en tránsito | Sí a nivel de aplicación; TLS del dominio definitivo pendiente | tests perímetro | RESPONDER acotado |
+| Plan de incidentes | «Sí» **solo si la pregunta pide existencia/documentación**; si pide «probado/operativo» ⇒ pendiente | Plan V1.0 aprobado; sin ejercicio | PENDIENTE de ensayo (7.4) para cualquier redacción de «operativo» |
+| Notificación a Amazon en 24 h | Política documentada; **no ejercitada** | Plan §5 | Igual que el anterior |
+| Contraseñas/MFA/rotación 365 d | Sí para la aplicación; cuentas Amazon/proveedor pendientes de evidencia | tests + capturas pendientes | RESPONDER solo la parte demostrada |
+| Custodia de secretos | Pendiente (custodio sin designar; no existen secretos Amazon) | — | PENDIENTE |
+| Terceros / fuentes externas | Lista de proveedores; DPA pendientes; fuentes externas: ninguna activa | `MATRIZ_FRANKFURT.md` | RESPONDER lo documental; DPA pendiente |
+Regla de oro: **ninguna respuesta se envía sin evidencia archivada; las no acreditadas quedan pendientes; no hay envío de declaraciones inexactas.**
+
+### 7.6 Coordinación con el candidato integrado (PR #30)
+La validación integral de coworkers y Director está en PR #30 (`AHT_PRO_021_VALIDACION_INTEGRAL.md`). El perfil privado Product Listing (borrador) cubre solo `getCatalogItem`/`summaries`, ASIN propios ES. No se crean credenciales, no se activa API real y no se despliega hasta autorización de Amazon, cierre de este PR y **GO explícito de Claude y de ChatGPT**.
+
+### 7.7 Recomendación actual
+**NO-GO** para enviar el registro, crear credenciales o conectar Amazon. Pendientes mínimos para GO de registro: custodia externa y de clave verificables (7.2), evidencia de Frankfurt archivada (7.1), ensayo 7.4 completado, evidencia del proveedor y de MFA de cuentas, y revisión de las respuestas de 7.5 contra el formulario real.
