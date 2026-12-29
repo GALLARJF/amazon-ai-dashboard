@@ -15,11 +15,11 @@ import datetime as _dt, json, re
 from backend import canales018 as _C
 
 SCHEMA_VERSION = "1"
-KINDS = ("receipt", "shipment", "reserve", "release", "return_pending", "return_validate", "return_reject", "transfer_out", "transfer_in", "adjustment")
+KINDS = ("receipt", "shipment", "reserve", "release", "return_pending", "return_validate", "return_reject", "transfer_out", "transfer_in", "adjustment", "consumption")      # consumption (PRO-020): consumo de materia prima en fabricación
 TRANSITO = "TRANSITO"
 _ID = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
 _TS = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
-_CAMPOS = {"schema_version", "event_id", "kind", "item", "lot", "expiry", "location", "qty", "ts", "account", "channel", "ref", "to_location", "authorized_by", "reason"}
+_CAMPOS = {"schema_version", "event_id", "kind", "item", "lot", "expiry", "location", "qty", "ts", "account", "channel", "ref", "to_location", "authorized_by", "reason", "reserve_until", "origin_ref"}   # reserve_until / origin_ref: PRO-020 (reserva con vencimiento; referencia de origen, p. ej. orden de fabricación)
 _OBLIG = {"schema_version", "event_id", "kind", "item", "lot", "location", "qty", "ts", "account"}
 PROHIBIDOS_PII = re.compile(r"(mail|phone|tel|name|nombre|address|direcc|dni|nif|nie|iban|card|tarjeta|passport|customer|cliente|buyer)", re.I)
 
@@ -54,14 +54,38 @@ def validar(e):
         if not isinstance(ex, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", ex): return None, "caducidad no válida"
         try: _dt.date.fromisoformat(ex)
         except ValueError: return None, "caducidad inexistente"
-    for k in ("channel", "ref", "to_location"):
+    for k in ("channel", "ref", "to_location", "origin_ref"):
         if k in e and (not isinstance(e[k], str) or not _ID.fullmatch(e[k])): return None, "identificador no válido: " + k
+    if "reserve_until" in e:
+        ru = e["reserve_until"]
+        if e["kind"] != "reserve" or not (isinstance(ru, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", ru)): return None, "«reserve_until» solo en reservas y con fecha ISO"
+        try: _dt.date.fromisoformat(ru)
+        except ValueError: return None, "vencimiento de reserva inexistente"
     if e["kind"] in ("transfer_out", "transfer_in") and not e.get("ref"): return None, "las transferencias necesitan «ref» (id de traspaso)"
     if e["kind"] == "transfer_out" and not e.get("to_location"): return None, "transfer_out necesita «to_location»"
     if e["kind"] == "adjustment" and not (isinstance(e.get("authorized_by"), str) and e["authorized_by"] and isinstance(e.get("reason"), str) and e["reason"]):
         return None, "ajuste sin autorizador y motivo"
     if e["kind"] in ("reserve", "release", "shipment") and e["location"] == TRANSITO: return None, "no se reserva ni se expide desde tránsito"
     o = dict(e); o.setdefault("expiry", ""); return o, None
+
+
+def _expirar(s, dia):
+    """Las reservas con vencimiento anterior a `dia` dejan de estar reservadas (vuelven a libres): no se pierden unidades."""
+    vivas = []
+    for u, q, ch in s["res_exp"]:
+        if u < dia:
+            s["res"] -= q
+            if s["res_canal"].get(ch, 0) >= q: s["res_canal"][ch] -= q
+        else: vivas.append([u, q, ch])
+    s["res_exp"] = vivas
+
+
+def _consumir_exp(s, q, ch):
+    """Una liberación/expedición contra reserva consume primero las reservas con vencimiento más próximo del canal."""
+    for r in sorted((r for r in s["res_exp"] if r[2] == ch), key=lambda r: r[0]):
+        t = min(q, r[1]); r[1] -= t; q -= t
+        if q == 0: break
+    s["res_exp"] = [r for r in s["res_exp"] if r[1] > 0]
 
 
 class Ledger:
@@ -83,30 +107,35 @@ class Ledger:
         evs = sorted((self.ev[i] for i in self.orden), key=lambda x: (_ts(x["ts"]), pos[x["event_id"]]))
         lim = _ts(corte)
         def S(item, lot, loc, ex):
-            k = (item, lot, loc); s = est.setdefault(k, {"good": 0, "res": 0, "quar": 0, "transit": 0, "expiry": ex, "res_canal": {}, "account": None})
+            k = (item, lot, loc); s = est.setdefault(k, {"good": 0, "res": 0, "quar": 0, "transit": 0, "expiry": ex, "res_canal": {}, "account": None, "res_exp": []})
             if ex and not s["expiry"]: s["expiry"] = ex
             return s
         for x in evs:
             if _ts(x["ts"]) > lim: continue
             if cuentas is not None and x["account"] not in cuentas: continue
             s = S(x["item"], x["lot"], x["location"], x["expiry"]); s["account"] = x["account"]; q = x["qty"]; k = x["kind"]; ok = True
+            _expirar(s, x["ts"][:10])                                                  # reservas vencidas antes de este evento vuelven a libres
             if k == "receipt": s["good"] += q
             elif k == "reserve":
                 if s["good"] - s["res"] >= q:
                     s["res"] += q; ch = x.get("channel", "sin_canal"); s["res_canal"][ch] = s["res_canal"].get(ch, 0) + q
+                    if x.get("reserve_until"): s["res_exp"].append([x["reserve_until"], q, ch])
                 else: ok = False
             elif k == "release":
                 if s["res"] >= q:
-                    s["res"] -= q; ch = x.get("channel", "sin_canal")
+                    s["res"] -= q; ch = x.get("channel", "sin_canal"); _consumir_exp(s, q, ch)
                     if s["res_canal"].get(ch, 0) >= q: s["res_canal"][ch] -= q
                 else: ok = False
             elif k == "shipment":
                 if x.get("ref") == "reserva":                            # expedición contra reserva: consume reservado y físico
                     if s["res"] >= q and s["good"] >= q:
-                        s["res"] -= q; s["good"] -= q; ch = x.get("channel", "sin_canal")
+                        s["res"] -= q; s["good"] -= q; ch = x.get("channel", "sin_canal"); _consumir_exp(s, q, ch)
                         if s["res_canal"].get(ch, 0) >= q: s["res_canal"][ch] -= q
                     else: ok = False
                 elif s["good"] - s["res"] >= q: s["good"] -= q
+                else: ok = False
+            elif k == "consumption":                                                 # consumo de materia prima: solo lo libre
+                if s["good"] - s["res"] >= q: s["good"] -= q
                 else: ok = False
             elif k == "return_pending": s["quar"] += q
             elif k == "return_validate":
@@ -131,6 +160,7 @@ class Ledger:
                 elif s["good"] - s["res"] >= -q: s["good"] += q
                 else: ok = False
             if not ok: rech.append({"event_id": x["event_id"], "motivo": "stock insuficiente o referencia inexistente (%s)" % k})
+        for s in est.values(): _expirar(s, lim[:10])                                  # a la fecha de corte
         return est, rech
 
     def saldo(self, corte, cuentas=None, item=None, ubicacion=None, lote=None):
@@ -203,6 +233,26 @@ def plazo_total(sku_cfg, materiales_cfg):
     except (KeyError, TypeError): return None
 
 
+def sumar_habiles(desde, n, cal):
+    """Fecha tras `n` días HÁBILES desde `desde` según un calendario configurado {"dias_habiles":[0..6],"festivos":[ISO]} (0 = lunes). n=0 ⇒ misma fecha."""
+    hab = set(cal["dias_habiles"]); fest = set(cal.get("festivos", [])); d = desde
+    while n > 0:
+        d += _dt.timedelta(days=1)
+        if d.weekday() in hab and d.isoformat() not in fest: n -= 1
+    return d
+
+
+def factor_estacional(est, hoy, dias):
+    """Factor medio de estacionalidad sobre el horizonte [hoy, hoy+dias]. Solo si el catálogo define TODOS los meses que toca el horizonte; si no ⇒ None (no se fabrica un pronóstico sin datos)."""
+    if not est: return None
+    fs = []
+    for i in range(int(dias) + 1):
+        m = "%02d" % (hoy + _dt.timedelta(days=i)).month
+        if m not in est: return None
+        fs.append(est[m])
+    return sum(fs) / len(fs)
+
+
 def planificar(ledger, ventas, catalogo_cfg, corte, cuentas=None, cobertura_dias=30, seguridad_dias=7, ordenes_abiertas=None):
     """Plan por SKU: demanda, plazo total, punto de pedido, fecha de agotamiento, últimas fechas de compra/fabricación, alertas y recomendación explicable.
     `catalogo_cfg` = {"skus": {id: {"fabricacion_dias","control_dias","transporte_dias","bom":{"version","items":[{"mat","por_unidad","merma_pct"}]}}}, "materiales": {id: {"compra_dias"}}}.
@@ -215,21 +265,31 @@ def planificar(ledger, ventas, catalogo_cfg, corte, cuentas=None, cobertura_dias
             fila.update(estado="no_determinable", motivo="sin datos de inventario para el artículo (desconocido, no 0)")
             fila["alertas"].append({"nivel": "info", "tipo": "datos", "motivo": fila["motivo"], "fecha_falta": None, "fecha_limite": None}); out.append(fila); continue
         dem = demanda_diaria(ventas, sku, corte); pl = plazo_total(cfg, catalogo_cfg["materiales"])
+        if pl is not None and cfg.get("calendario"):                                   # fabricación y control en días HÁBILES → días naturales desde el corte
+            d1 = sumar_habiles(hoy, pl["fabricacion"], cfg["calendario"]); d2 = sumar_habiles(d1, pl["control"], cfg["calendario"])
+            pl = dict(pl, fabricacion=(d1 - hoy).days, control=(d2 - d1).days, calendario="días hábiles"); pl["total"] = pl["compra"] + pl["fabricacion"] + pl["control"] + pl["transporte"]
         fila.update(disponible=t["disponible"], reservado=t["reservado"], en_transito=t["en_transito"], plazos=pl, demanda_diaria=dem)
         if dem is None or pl is None or dem <= 0:
             fila.update(estado="no_determinable", motivo=("demanda no determinable (datos insuficientes)" if dem is None or dem <= 0 else "plazos incompletos"))
             fila["alertas"].append({"nivel": "info", "tipo": "datos", "motivo": "no se puede evaluar la reposición: " + fila["motivo"], "fecha_falta": None, "fecha_limite": None}); out.append(fila); continue
-        seg = round(dem * seguridad_dias, 4); pp = dem * pl["total"] + seg
+        seguridad_dias_sku = cfg.get("seguridad_dias", seguridad_dias); fe = factor_estacional(cfg.get("estacionalidad"), hoy, pl["total"] + cobertura_dias)
+        dem_e = dem * fe if fe else dem                                                # demanda efectiva del horizonte (estacionalidad solo si hay datos de todos los meses)
+        seg = round(dem_e * seguridad_dias_sku, 4); pp = dem_e * pl["total"] + seg
         dias = t["disponible"] / dem; agot = hoy + _dt.timedelta(days=int(dias))
         sin_comp = pl["fabricacion"] + pl["control"] + pl["transporte"]
         ult_fab = agot - _dt.timedelta(days=sin_comp); ult_compra = ult_fab - _dt.timedelta(days=pl["compra"])
         fila.update(stock_seguridad=seg, punto_pedido=round(pp, 2), dias_cobertura=round(dias, 1), fecha_agotamiento=agot.isoformat(),
                     ultima_fecha_fabricacion=ult_fab.isoformat(), ultima_fecha_compra=ult_compra.isoformat())
-        fila["explicacion"].append("punto de pedido = demanda %.3f u/día × plazo total %d d + seguridad %.1f u (%d d) = %.1f u" % (dem, pl["total"], seg, seguridad_dias, pp))
+        fila["explicacion"].append("punto de pedido = demanda %.3f u/día × plazo total %d d + seguridad %.1f u (%d d) = %.1f u" % (dem_e, pl["total"], seg, seguridad_dias_sku, pp))
+        if cfg.get("estacionalidad"): fila["explicacion"].append(("estacionalidad aplicada: factor medio %.3f sobre el horizonte" % fe) if fe else "estacionalidad INCOMPLETA para el horizonte: no aplicada (sin datos no se pronostica)")
+        if pl.get("calendario"): fila["explicacion"].append("fabricación y control en días hábiles del calendario configurado (%d + %d días naturales desde el corte)" % (pl["fabricacion"], pl["control"]))
         def _al(nivel, tipo, motivo, limite): fila["alertas"].append({"nivel": nivel, "tipo": tipo, "motivo": motivo, "fecha_falta": agot.isoformat(), "fecha_limite": limite.isoformat()})
         pend = sum(o["qty"] for o in abiertas if o["item"] == sku)
-        necesaria = dem * (pl["total"] + cobertura_dias) + seg - t["disponible"] - t["en_transito"] - pend
+        necesaria = dem_e * (pl["total"] + cobertura_dias) + seg - t["disponible"] - t["en_transito"] - pend
         q = int(-(-necesaria // 1)) if necesaria > 0 else 0
+        q0 = q
+        if q > 0 and cfg.get("moq") and q < cfg["moq"]: q = cfg["moq"]
+        if q > 0 and cfg.get("multiplo"): q = -(-q // cfg["multiplo"]) * cfg["multiplo"]
         mats = []                                             # necesidad de materias primas para la cantidad recomendada (solo si hace falta fabricar)
         for m in cfg.get("bom", {}).get("items", []) if q else []:
             nec = q * m["por_unidad"] * (1 + m.get("merma_pct", 0) / 100.0); tm = s.get(m["mat"]); mm = catalogo_cfg["materiales"][m["mat"]]
@@ -249,7 +309,8 @@ def planificar(ledger, ventas, catalogo_cfg, corte, cuentas=None, cobertura_dias
                 _al("aviso", "caducidad", "%d uds del lote %s (%s) caducan el %s, antes del agotamiento previsto" % (f["disponible"], f["lot"], f["location"], f["expiry"]), _dt.date.fromisoformat(f["expiry"]))
         if any(a["tipo"] in ("reposicion", "fabricacion") for a in fila["alertas"]) and q:
             fila["recomendacion"] = {"fabricar_uds": q, "revision_humana": True, "formula": "demanda×(plazo+cobertura)+seguridad − disponible − tránsito − órdenes abiertas"}
-            fila["explicacion"].append("cantidad = %.3f×(%d+%d) + %.1f − %d − %d − %d = %d u" % (dem, pl["total"], cobertura_dias, seg, t["disponible"], t["en_transito"], pend, q))
+            fila["explicacion"].append("cantidad = %.3f×(%d+%d) + %.1f − %d − %d − %d = %d u" % (dem_e, pl["total"], cobertura_dias, seg, t["disponible"], t["en_transito"], pend, q0))
+            if q != q0: fila["explicacion"].append("ajustada a MOQ %s y múltiplo %s configurados: %d u" % (cfg.get("moq", "—"), cfg.get("multiplo", "—"), q))
             if mats: fila["materiales"] = mats
         else: fila["alertas"] = [a for a in fila["alertas"] if a["tipo"] not in ("compra_mp",)]   # sin necesidad de fabricar no hay necesidad de comprar
         out.append(fila)

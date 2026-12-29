@@ -35,12 +35,14 @@ check("series demo: 12 puntos, formas distintas por KPI", len(o["ser"]) == 12 an
 from playwright.sync_api import sync_playwright
 import server as S
 from backend import ai as AI
-OUT = os.path.join(ROOT, "docs", "rediseno", "capturas"); os.makedirs(OUT, exist_ok=True)
+OUT = os.path.join(ROOT, "docs", "rediseno", "capturas")
+SOLO_LECTURA = bool(os.environ.get("CI") or os.environ.get("AMAZON_PRO_SIN_CAPTURAS"))   # PRO-021: en CI (o con la variable) no se reescriben las capturas versionadas
+if not SOLO_LECTURA: os.makedirs(OUT, exist_ok=True)
 tmp = tempfile.mkdtemp(); srv = S.make_server(0, admin_token="t", db_path=os.path.join(tmp, "s.db"), cfg_fn=lambda: AI.config({}), admin_password="admin-pass-p9Zt4w")
 port = srv.server_address[1]; threading.Thread(target=srv.serve_forever, daemon=True).start()
 BAD = re.compile(r"\bundefined\b|\bNaN\b|\[object |\{\{|Traceback")
 with sync_playwright() as p:
-    br = p.chromium.launch()
+    br = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN") or None, args=["--no-sandbox"])   # PRO-021: Chrome del runner (como el resto de E2E) y versión de Playwright fijada en requirements-e2e-hashes.txt
     for vp, w, h in (("1920x1080", 1920, 1080), ("1440x900", 1440, 900), ("390x844", 390, 844)):
         pg = br.new_page(viewport={"width": w, "height": h}, is_mobile=(w < 500), has_touch=(w < 500)); perr = []; ext = []; wr = []
         pg.on("pageerror", lambda e: perr.append(str(e)))
@@ -53,12 +55,13 @@ with sync_playwright() as p:
         check(f"[{vp}] sin menú lateral ni navegación Lanzamientos/Mis ventas/Productos visible", not any(vis(s) for s in ("#nav6bar", "#subnav6", "#bnav", "#tabs", "header.top")))
         hb = [x.strip() for x in pg.locator("#hdr7 button:visible").all_inner_texts() if x.strip()]
         check(f"[{vp}] cabecera: marca AHT, Benchmarking, Director IA y sesión", any("AHT" in x for x in hb) and "Benchmarking" in hb and "Director IA" in hb and pg.locator("#hdr7 .sessu").count() == 1 and len(hb) <= 5, hb)
-        check(f"[{vp}] filtros: línea, región, país y periodo Día/Semana/Mes/Año", pg.locator("#f7Line").count() == 1 and pg.locator("#f7Reg").count() == 1 and pg.locator("#f7Cty").count() == 1 and pg.locator("#f7Per option").all_inner_texts()[:4] == ["Día", "Semana", "Mes", "Año"] and pg.locator("#f7Line option").all_inner_texts() == ["Consolidado AHT", "PHIVITAL", "Cosmética", "Home & Care", "Agricultura", "Nuevas tecnologías"] and pg.locator("#f7Line").evaluate("e=>e.closest('label').innerText.split('\\n')[0].startsWith('AHT')") and pg.locator("#f7Reg option").all_inner_texts() == ["Global", "Europa", "América"])  # 013: + opción de rango personalizado
+        check(f"[{vp}] filtros: línea, región, país y periodo Día/Semana/Mes/Año", pg.locator("#f7Line").count() == 1 and pg.locator("#f7Reg").count() == 1 and pg.locator("#f7Cty").count() == 1 and pg.locator("#f7Per option").all_inner_texts()[:4] == ["Día", "Semana", "Mes", "Año"] and pg.locator("#f7Line option").all_inner_texts() == ["Consolidado AHT", "PHIVITAL", "Cosmética", "Home & Care", "Agricultura", "Nuevas tecnologías"] and pg.locator("#f7Line").evaluate("e=>e.closest('label').innerText.split('\\n')[0].startsWith('División')") and pg.locator("#f7Reg option").all_inner_texts() == ["Global", "Europa", "América"])  # 013: + opción de rango personalizado
         check(f"[{vp}] subdivisión PHIVITAL solo con PHIVITAL", pg.locator("#f7Sub").count() == 0)
         pg.select_option("#f7Line", "phivital"); pg.wait_for_timeout(200)
         check(f"[{vp}] PHIVITAL → Todas / Suplementos nutricionales / Nutrición deportiva", pg.locator("#f7Sub option").all_inner_texts() == ["Todas", "Suplementos nutricionales", "Nutrición deportiva"])
         pg.select_option("#f7Sub", "sup"); pg.wait_for_timeout(200); n_sup = pg.inner_text("#dash7")
-        check(f"[{vp}] el filtro cambia las cifras (PHIVITAL·Suplementos ≠ consolidado)", "41.239,67" not in n_sup and "Sin datos" not in n_sup)
+        sin_inv = pg.evaluate("()=>{const c=document.querySelector('#dash7').cloneNode(true);const i=c.querySelector('#inv7');if(i)i.remove();return c.textContent}")   # PRO-021: la tarjeta de inventario (PRO-019) muestra «Sin datos» de forma legítima en DEMO sin cuenta; el resto del panel sigue sin admitirlo
+        check(f"[{vp}] el filtro cambia las cifras (PHIVITAL·Suplementos ≠ consolidado)", "41.239,67" not in n_sup and "Sin datos" not in sin_inv and pg.locator("#inv7").count() == 1)
         pg.select_option("#f7Line", "all"); pg.select_option("#f7Reg", "eu"); pg.wait_for_timeout(200)
         cs = pg.locator("#f7Cty option").all_inner_texts()
         check(f"[{vp}] País depende de Región (Europa → ES/DE/FR/IT, sin EE. UU.)", [c for c in cs if "futuro" not in c] == ["Todos", "España", "Alemania", "Francia", "Italia"], cs)
@@ -91,7 +94,7 @@ with sync_playwright() as p:
             check(f"[{vp}] pantalla completa se conserva al cambiar filtros y se sale con Escape", pg.evaluate("document.getElementById('chat7card').classList.contains('full')") is True)
             pg.keyboard.press("Escape"); pg.wait_for_timeout(150); pg.select_option("#f7Line", "all")
             check(f"[{vp}] Escape cierra la pantalla completa", not pg.evaluate("document.body.classList.contains('c7full')"))
-        pg.screenshot(path=os.path.join(OUT, f"dashboard_{vp}.png"), full_page=(w < 500))
+        if not SOLO_LECTURA: pg.screenshot(path=os.path.join(OUT, f"dashboard_{vp}.png"), full_page=(w < 500))
         # navegación: Director IA, marca AHT, funciones internas conservadas
         pg.click("#h7Dir"); pg.wait_for_timeout(500)
         check(f"[{vp}] Director IA abre la pantalla existente", pg.locator("#tab-dir.on").count() == 1 and "Director" in pg.inner_text("#tab-dir"))

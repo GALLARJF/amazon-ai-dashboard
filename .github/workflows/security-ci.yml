@@ -69,6 +69,8 @@ jobs:
           tools/ci_sin_red.sh python tests/pro015_barrido_rutas_test.py
           tools/ci_sin_red.sh python tests/pro018_canales_test.py
           tools/ci_sin_red.sh python tests/pro019_inventario_test.py
+          tools/ci_sin_red.sh python tests/pro020_persistencia_test.py
+          tools/ci_sin_red.sh python tests/pro021_integral_test.py
           tools/ci_sin_red.sh python tests/pro017_coworkers_test.py
           tools/ci_sin_red.sh python tests/pro016_spapi_lectura_test.py
           tools/ci_sin_red.sh python tests/pro016_validacion_remota_test.py
@@ -111,6 +113,12 @@ jobs:
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/canal_e2e_018_test.py
       - name: "E2E en Chrome real (AHT-PRO-019): tarjeta «Unidades en inventario», detalle bajo demanda, sin duplicar stock por canal"
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/inventario_e2e_019_test.py
+      - name: "E2E en Chrome real (dashboard AHT, PRO-021): filtros, 16:9 sin desplazamiento (1920x1080, 1440x900, 390x844); no reescribe capturas en CI"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/dash7_test.py
+      - name: "E2E en Chrome real (dashboard AHT, PRO-021): modo DATOS DE AHT sin datos inventados y sin red externa"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/dash7_auth_test.py
+      - name: "E2E en Chrome real (AHT-PRO-020): inventario PERSISTENTE, frescura/estado de fuente, ingesta posterior visible"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/inventario_e2e_020_test.py
 
   imagen-docker:
     runs-on: ubuntu-latest
@@ -170,6 +178,10 @@ jobs:
           python tests/pro018_canales_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python tests/pro019_inventario_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/pro020_persistencia_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/pro021_integral_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python tests/pro017_coworkers_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
