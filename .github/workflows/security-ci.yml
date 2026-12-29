@@ -70,6 +70,7 @@ jobs:
           tools/ci_sin_red.sh python tests/pro018_canales_test.py
           tools/ci_sin_red.sh python tests/pro019_inventario_test.py
           tools/ci_sin_red.sh python tests/pro020_persistencia_test.py
+          tools/ci_sin_red.sh python tests/pro021_integral_test.py
           tools/ci_sin_red.sh python tests/pro017_coworkers_test.py
           tools/ci_sin_red.sh python tests/pro016_spapi_lectura_test.py
           tools/ci_sin_red.sh python tests/pro016_validacion_remota_test.py
@@ -175,6 +176,8 @@ jobs:
           python tests/pro019_inventario_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python tests/pro020_persistencia_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/pro021_integral_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python tests/pro017_coworkers_test.py
           if ($LASTEXITCODE -ne 0) { exit 1 }

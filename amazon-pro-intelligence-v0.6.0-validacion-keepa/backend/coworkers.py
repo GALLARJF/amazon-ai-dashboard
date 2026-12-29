@@ -91,6 +91,10 @@ def precios(d, today, bb):
     checks.append(_check("contribución = neto − costes − comisión − ads", u["contribution"], u["net"] - u["cost"] - u["prep"] - u["fulfil"] - u["storage"] - u["returns"] - u["other"] - u["referral"] - u["ads"], 1e-9))
     if mp:
         checks.append(_check("margen en precio mínimo ≥ objetivo", 1.0 if E.unit(d["econ"], mp["commercial"])["contributionPct"] >= d["econ"]["minMarginPct"] / 100 - 1e-9 else 0.0, 1.0))
+    sin_ev = sorted(k for k, v in (d.get("costDocs") or {}).items() if not ((v or {}).get("evidence") or "").strip())   # AHT-PRO-021: un coste sin evidencia documental NO se da por válido en silencio
+    if sin_ev:
+        f.append(F("gap", "Dato económico sin evidencia documental (cifra no verificada): " + ", ".join(sin_ev)))
+        m["costs_without_evidence"] = sin_ev
     return _r("precios", "ok", f, m, ["econ", "mercado.band"], needs, checks)
 
 
@@ -165,6 +169,13 @@ def ppc(d, today, bb):
         m["candidate_keywords"] = seo_r["metrics"]["top"]
     else:
         needs.append("Sin keywords vigentes: no hay lista de segmentación.")
+    tot = d.get("totalSalesMonth")                                       # AHT-PRO-021: TACoS = gasto publicitario / ventas TOTALES (orgánicas + publicitarias); solo con dato aportado
+    if E._num(budget) and budget > 0 and E._num(tot) and tot > 0:
+        m["tacos_pct"] = budget / tot * 100; m["total_sales_month"] = tot
+        f.append(F("calc", f"TACoS = {budget:g} € / {tot:g} € de ventas totales = {m['tacos_pct']:.1f} % (dato de ventas totales aportado).", ["adBudgetMonth", "totalSalesMonth"]))
+        checks.append(_check("TACoS = gasto / ventas totales × 100", m["tacos_pct"], budget / tot * 100))
+    else:
+        needs.append("Aportar ventas totales mensuales (orgánicas + publicitarias) para calcular TACoS; no se estima.")
     f.append(F("gap", "Solo propuesta analítica: no se crea ni modifica ninguna campaña (acciones de escritura no implementadas)."))
     return _r("ppc", "ok", f, m, ["precios", "seo", "econ"], needs, checks)
 
