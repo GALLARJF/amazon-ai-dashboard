@@ -23,7 +23,7 @@ check("contrato: país incompatible con región, línea/periodo fuera de catálo
       all(v(x)[1] for x in ({"region": "eu", "country": "US"}, {"line": "x"}, {"period": "decada"}, {"foo": 1}, {"line": "cosm", "sub": "sup"}, {"region": ["eu"]}, "texto libre", {"country": "CA", "region": "am"}, {"country": "MX"})))
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
-    br = p.chromium.launch(); pg = br.new_page(viewport={"width": 1920, "height": 1080}); errs = []; asks = []; ext = []
+    br = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN") or None, args=["--no-sandbox"]); pg = br.new_page(viewport={"width": 1920, "height": 1080}); errs = []; asks = []; ext = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("request", lambda r: (asks.append(json.loads(r.post_data)) if r.url.endswith("/api/director/ask") and r.post_data else None, ext.append(r.url) if not r.url.startswith(("http://localhost", "data:", "blob:")) else None))
     pg.goto(f"http://localhost:{port}/"); pg.wait_for_selector("#lgOpen", state="attached"); pg.click("#lgOpen"); pg.fill("#lgU", "admin"); pg.fill("#lgP", "admin-password-123"); pg.click("#lgGo"); pg.wait_for_selector(".sessu"); pg.wait_for_timeout(1200)

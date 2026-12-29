@@ -1,0 +1,1854 @@
+## acceso_010 [PASS]
+OK servidor real arranca (STAGING+ONBOARDING)
+OK 1 sin cookie GET / → 200 con SOLO la pantalla de acceso
+OK 1 sin cookie GET / → sin caché (no-store)
+OK 1 sin cookie GET /index.html → 200 con SOLO la pantalla de acceso
+OK 1 sin cookie GET /index.html → sin caché (no-store)
+OK 1 cookie inválida GET / → 200 con SOLO la pantalla de acceso
+OK 1 cookie inválida GET / → sin caché (no-store)
+OK 1 cookie inválida GET /index.html → 200 con SOLO la pantalla de acceso
+OK 1 cookie inválida GET /index.html → sin caché (no-store)
+OK 1 cookie basura GET / → 200 con SOLO la pantalla de acceso
+OK 1 cookie basura GET / → sin caché (no-store)
+OK 1 cookie basura GET /index.html → 200 con SOLO la pantalla de acceso
+OK 1 cookie basura GET /index.html → sin caché (no-store)
+OK 1 la pantalla de acceso lleva la etiqueta STAGING sintético
+OK 1 HEAD / sin sesión no filtra la aplicación
+OK 1 los 31 scripts de la aplicación (datos de demostración) → 401 sin sesión
+OK 1 asset público legítimo /js/acceso.js → 200 (formulario, sin datos)
+OK 1 asset público legítimo /js/alta.js → 200 (formulario, sin datos)
+OK 1 público legítimo /styles.css → 200
+OK 1 público legítimo /icons/icon-192.png → 200
+OK 1 público legítimo /icons/favicon-32.png → 200
+OK 1 público legítimo /manifest.webmanifest → 200
+OK 1 público legítimo /favicon.ico → 200
+OK 1 público legítimo /alta → 200
+OK 1 público legítimo /healthz → 200
+OK 1 styles7.css (maquetación, sin datos) → 200 o 404, nunca datos
+OK 1 20 rutas API sin sesión → 401/403/404 sin datos (/api/me: usuario nulo)
+OK 1 POST sin sesión → 401/403/404
+OK 2 login admin (contraseña + TOTP)
+OK 2 con sesión: / sirve la aplicación (dashboard + navegación)
+OK 2 con sesión: scripts de la aplicación → 200
+OK 2 /api/me con sesión
+OK 3 logout
+OK 3 tras logout, la cookie antigua → pantalla de acceso
+OK 3 tras logout: script y API con la cookie antigua → 401
+OK 3 sesión CADUCADA (expires en el pasado) → pantalla de acceso
+OK 3 sesión caducada: scripts y API → 401
+OK 4 invitar sin reautenticación reciente → 403 (reauth)
+OK 4 reautenticación del administrador
+OK 4 el administrador crea la invitación visor_demo (viewer) en STAGING; el enlace se entrega a mano (SMTP simulado)
+OK 4 el administrador crea la invitación aprobador_demo (approver) en STAGING; el enlace se entrega a mano (SMTP simulado)
+OK 4 el enlace de invitación NO queda en el log del servidor ni en la lista de invitaciones
+OK 4 visor_demo canjea su invitación (un solo uso)
+OK 4 visor_demo: el enlace SOLO (otro dispositivo) no obtiene sesión (014)
+OK 4 visor_demo: el mismo dispositivo (credencial privada) reanuda con sesión nueva; la anterior queda invalidada
+OK 4 visor_demo: contraseña débil rechazada
+OK 4 visor_demo: recibe QR local (SVG), clave manual y URI otpauth para el mismo móvil
+OK 4 visor_demo: código TOTP incorrecto → no se activa
+OK 4 visor_demo: sin cuenta activada no puede entrar
+OK 4 visor_demo: código correcto → cuenta activada
+OK 4 visor_demo: MFA OBLIGATORIO (sin código no entra)
+OK 4 visor_demo: código erróneo no entra
+OK 4 aprobador_demo canjea su invitación (un solo uso)
+OK 4 aprobador_demo: el enlace SOLO (otro dispositivo) no obtiene sesión (014)
+OK 4 aprobador_demo: el mismo dispositivo (credencial privada) reanuda con sesión nueva; la anterior queda invalidada
+OK 4 aprobador_demo: contraseña débil rechazada
+OK 4 aprobador_demo: recibe QR local (SVG), clave manual y URI otpauth para el mismo móvil
+OK 4 aprobador_demo: código TOTP incorrecto → no se activa
+OK 4 aprobador_demo: sin cuenta activada no puede entrar
+OK 4 aprobador_demo: código correcto → cuenta activada
+OK 4 aprobador_demo: MFA OBLIGATORIO (sin código no entra)
+OK 4 aprobador_demo: código erróneo no entra
+OK 4 visor_demo entra con contraseña + TOTP
+OK 4 visor_demo ve la aplicación autenticada
+OK 4 visor_demo: rol efectivo = viewer
+OK 4 visor_demo: administración y respaldo → 403
+OK 4 visor_demo: escritura/administración (POST) → denegado en STAGING
+OK 4 aprobador_demo entra con contraseña + TOTP
+OK 4 aprobador_demo ve la aplicación autenticada
+OK 4 aprobador_demo: rol efectivo = approver
+OK 4 aprobador_demo: administración y respaldo → 403
+OK 4 aprobador_demo: escritura/administración (POST) → denegado en STAGING
+OK 4 invitación CADUCADA → rechazada
+OK 4 /alta: instrucciones en español, QR, opción móvil, clave manual y enlaces oficiales Android/iOS
+OK 4 /alta no contiene secretos ni correo de nadie
+OK 4 CSP sin 'unsafe-eval' y script-src 'self'
+OK el log del servidor no contiene contraseñas, claves TOTP ni tokens de invitación
+## acl_estricta [PASS]
+OK el modo tolerante ANTERIOR no detectaba Administradores ni Owner Rights (causa del PASS silencioso)
+OK el modo ESTRICTO los detecta: BA y OW (como SID)
+OK estricto: solo usuario + SYSTEM → sin infractores
+OK estricto: CREATOR OWNER (CO), Usuarios (BU), Todos (WD) y Usuarios autenticados (AU) también se rechazan
+OK estricto: DACL nula sigue rechazada
+OK proteger_acl retira por SID Administradores y Owner Rights (explícitas) en la MISMA orden de icacls, tras /inheritance:r
+OK proteger_acl no retira al propio usuario ni a SYSTEM
+OK copia_externa: carpeta de trabajo y resultado publicado se exigen en modo estricto
+OK copia_externa: el fichero se crea VACÍO y su ACL se exige ANTES de escribir datos
+## admin_e2e_011 [PASS]
+OK Chrome disponible para el E2E
+OK A prelogin: solo la pantalla de acceso (formulario visible)
+OK A prelogin: NO hay navegación, dashboard, gráficos ni botón de administrador en el DOM
+OK A prelogin: la página visible no contiene cifras ni secciones de la aplicación
+OK A prelogin: /js/data.js (datos de demostración) → 401 en el navegador
+OK A prelogin: API → 401
+OK A login erróneo: mensaje de error y sigue en acceso
+OK B tras entrar: la aplicación (cabecera con sesión) está disponible
+OK B el distintivo «admin · admin» ahora es un BOTÓN accesible (role button, nombre accesible)
+OK B el panel de usuarios NO está visible antes de pulsar
+OK B CLIC REAL sobre el botón abre Administración → Usuarios (panel visible)
+OK B el panel lista al administrador y los perfiles viewer/analyst/approver
+OK C invitar SIN reautenticación → bloqueado, sin enlace
+OK C reautenticación con contraseña + TOTP nuevo
+OK C invitación visor_demo (viewer): enlace de un solo uso mostrado UNA vez en pantalla
+OK C invitación aprobador_demo (approver): enlace de un solo uso mostrado UNA vez en pantalla
+OK C el panel lista las invitaciones pendientes de ambos perfiles
+OK C el enlace ya no queda visible tras ocultarlo ni en el almacenamiento del navegador
+OK D visor_demo: /alta muestra el paso 1 (contraseña) para su invitación
+OK D visor_demo: contraseña débil rechazada en pantalla
+OK D visor_demo: QR visible (SVG local), clave manual, botón «Abrir en mi app» y enlaces oficiales
+OK D visor_demo: clave manual disponible
+OK D visor_demo: código TOTP incorrecto no activa
+OK D visor_demo: código correcto → cuenta activada
+OK D visor_demo: reabrir el mismo enlace NO permite repetir el alta
+OK D visor_demo: sin TOTP válido no entra (MFA obligatorio)
+OK D visor_demo entra con contraseña + TOTP
+OK D visor_demo: sin botón de administrador (solo etiqueta de perfil viewer)
+OK D visor_demo: /api/admin/usuarios → 403 aunque se llame a mano
+OK D visor_demo: forzar la vista de usuarios no muestra el panel de administración
+OK D visor_demo: «Salir» vuelve a la pantalla de acceso
+OK D visor_demo: botón ATRÁS tras salir no muestra la aplicación
+OK D visor_demo: ADELANTE vuelve a la pantalla de acceso (nunca a la app en caché)
+OK D aprobador_demo: /alta muestra el paso 1 (contraseña) para su invitación
+OK D aprobador_demo: contraseña débil rechazada en pantalla
+OK D aprobador_demo: QR visible (SVG local), clave manual, botón «Abrir en mi app» y enlaces oficiales
+OK D aprobador_demo: clave manual disponible
+OK D aprobador_demo: código TOTP incorrecto no activa
+OK D aprobador_demo: código correcto → cuenta activada
+OK D aprobador_demo: reabrir el mismo enlace NO permite repetir el alta
+OK D aprobador_demo: sin TOTP válido no entra (MFA obligatorio)
+OK D aprobador_demo entra con contraseña + TOTP
+OK D aprobador_demo: sin botón de administrador (solo etiqueta de perfil approver)
+OK D aprobador_demo: /api/admin/usuarios → 403 aunque se llame a mano
+OK D aprobador_demo: forzar la vista de usuarios no muestra el panel de administración
+OK D aprobador_demo: «Salir» vuelve a la pantalla de acceso
+OK D aprobador_demo: botón ATRÁS tras salir no muestra la aplicación
+OK D aprobador_demo: ADELANTE vuelve a la pantalla de acceso (nunca a la app en caché)
+OK E el panel muestra los usuarios activados con MFA (viewer y approver)
+OK E administrador: Salir → pantalla de acceso
+OK E administrador: ATRÁS tras salir no muestra la aplicación
+OK E administrador: ADELANTE → pantalla de acceso, nunca la app en caché
+OK F logout con fallo (red caída (abort)): se AVISA y NO se redirige; la aplicación sigue visible
+OK F logout con fallo (red caída (abort)): la sesión del servidor SIGUE válida (el aviso es veraz)
+OK F logout con fallo (red caída (abort)): reintentar con éxito → pantalla de acceso y sesión cerrada
+OK F logout con fallo (HTTP 500): se AVISA y NO se redirige; la aplicación sigue visible
+OK F logout con fallo (HTTP 500): la sesión del servidor SIGUE válida (el aviso es veraz)
+OK F logout con fallo (HTTP 500): reintentar con éxito → pantalla de acceso y sesión cerrada
+OK F logout con fallo (HTTP 403): se AVISA y NO se redirige; la aplicación sigue visible
+OK F logout con fallo (HTTP 403): la sesión del servidor SIGUE válida (el aviso es veraz)
+OK F logout con fallo (HTTP 403): reintentar con éxito → pantalla de acceso y sesión cerrada
+OK F sesión caducada con la pantalla abierta y SIN acciones del usuario (al volver a la pestaña (visibilitychange)) → pantalla de acceso
+OK F tras caducar: scripts y API con esa cookie → 401
+OK F sesión caducada con la pantalla abierta y SIN acciones del usuario (por el temporizador (60 s, reloj simulado)) → pantalla de acceso
+OK F tras caducar: scripts y API con esa cookie → 401
+OK F fallo de red en la comprobación: no expulsa ni rompe la sesión visible
+OK sin excepciones JavaScript en la pantalla de acceso/administrador
+OK el log del servidor no contiene contraseñas, claves TOTP ni enlaces de invitación
+## alert_access [PASS]
+## alert_channel [PASS]
+## alta_individual [PASS]
+OK 01 Creación: titular_a existe como viewer, activo y sin cuentas Amazon asociadas
+OK 01 Creación: contraseña solo como hash scrypt con sal propia (no en claro) y alta auditada sin contraseña
+OK 01 Creación: un titular NO puede crearse como admin/approver por esta vía (SEED_USERS ignora admin; SEED_VIEWERS solo viewer)
+OK 02 HTTPS: sin TLS (X-Forwarded-Proto distinto de https) se rechaza antes del login
+OK 02 HTTPS: Host ajeno rechazado
+OK 02/03/05 Login válido (contraseña + TOTP propio): 200
+OK 02 Cookie de sesión Secure, HttpOnly y SameSite=Strict
+OK 04 Contraseña incorrecta: 401 (con TOTP correcto)
+OK 06 MFA incorrecto: 401 (con contraseña correcta)
+OK 06 Sin código MFA: 401
+OK 06 Un código TOTP ya usado no se puede reutilizar (anti-replay)
+OK 06 El factor de OTRO titular no sirve (semillas no compartidas)
+OK 06 Semillas distintas por titular
+OK 06 Semilla compartida entre dos usuarios: configuración rechazada por el servidor
+OK 07 /api/me informa role=viewer y el usuario propio
+OK 07 Lectura autorizada (panel, productos, economía, benchmark, K3, catálogo, novedades de la cuenta) → 200
+OK 08 Denegado al viewer: auditoría, uso/llamadas de IA, respaldos y Keepa (403)
+OK 08 Denegado: probar/activar conectores, respaldos y administración de usuarios (POST 403)
+OK 09 Escritura: POST/PUT/DELETE/PATCH sobre rutas de datos → 403 y ninguna tabla cambia
+OK 09 Los intentos quedan auditados y no exponen credenciales
+OK 10 Logout: 200 y la cookie deja de valer (401)
+OK 10 Logout sin CSRF válido: rechazado
+OK 06 Limitador de intentos: tras 5 intentos fallidos por minuto y cuenta se responde 429 (fuerza bruta frenada)
+OK 11 Revocación por titular: rotar la contraseña de titular_a cierra SUS sesiones y no las de titular_b
+OK 11 Tras rotar: la contraseña anterior ya no entra y la nueva sí (con su TOTP)
+OK 11 Rotación normal sin recovery dentro de 24 h de la última contraseña: rechazada (política de antigüedad mínima)
+OK 11 No se reutiliza la contraseña reciente
+OK 11 Reinicio del servidor: TODAS las sesiones se revocan (impacto del cambio de variables) y los usuarios persisten
+OK 11 Tras el reinicio el titular entra de nuevo con contraseña vigente y TOTP
+OK ALTA sucesiva: añadir otro titular (variables + reinicio) lo crea sin sobrescribir ni alterar a los existentes (idempotente)
+OK MFA obligatorio: un usuario sin factor configurado NO puede iniciar sesión (revocar un factor = revocar acceso)
+OK Generador del titular: 25 contraseñas/factores generados cumplen la política cloud y el formato de AMAZON_PRO_MFA_CONFIG
+OK Generador: dos ejecuciones nunca repiten contraseña ni factor
+OK Generador: imprime usuario/contraseña/clave y rechaza usuarios no válidos; no escribe ficheros
+OK LÍMITE producción (sin AMAZON_PRO_STAGING): el viewer inicia sesión pero la lectura está denegada (403): el rol viewer solo sirve hoy en staging
+## arranque_failclosed [PASS]
+OK local legítimo (sin variables): aceptable
+OK local con bind 127.0.0.1 / localhost / ::1: aceptable
+OK bind 0.0.0.0 SIN PUBLIC_HOST: rechazado
+OK bind de interfaz concreta (192.168.1.5) sin PUBLIC_HOST: rechazado
+OK entorno Render (RENDER=true) sin hostname: rechazado
+OK Render con servicio pero sin hostname: rechazado
+OK staging declarado sin configuración cloud: rechazado
+OK PUBLIC_HOST definido pero vacío / solo espacios: rechazado
+OK hostname inválido 'https://demo.example.com': rechazado
+OK hostname inválido 'demo.example.com:443': rechazado
+OK hostname inválido 'demo.example.com/ruta': rechazado
+OK hostname inválido 'demo example.com': rechazado
+OK hostname inválido 'sinpunto': rechazado
+OK hostname inválido '-a.example.com': rechazado
+OK hostname inválido 'a..example.com': rechazado
+OK hostname inválido 'demo.example.com.': rechazado
+OK hostname inválido 'dem_o.example.com': rechazado
+OK hostname inválido 'x': rechazado
+OK MFA ausente en cloud de producción: rechazado
+OK MFA vacío ('', '{}', espacios): rechazado
+OK MFA inválido (no JSON, base32 mal, corto): rechazado
+OK MFA sin factor para admin: rechazado
+OK cloud de producción válido (host + MFA con admin): aceptable
+OK Render con RENDER_EXTERNAL_HOSTNAME válido + MFA: aceptable
+OK staging con host (sin MFA): aceptable
+OK los mensajes no contienen valores de variables
+OK arranque rechazado (bind 0.0.0.0 sin PUBLIC_HOST): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque rechazado (RENDER=true sin hostname): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque rechazado (staging sin cloud): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque rechazado (PUBLIC_HOST vacío): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque rechazado (hostname inválido): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque rechazado (cloud sin MFA): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque rechazado (cloud con MFA vacío): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque rechazado (cloud con MFA inválido): salida distinta de 0, puerto NUNCA abierto, sin valores en el mensaje
+OK arranque legítimo (local, loopback): abre el puerto
+OK arranque legítimo (cloud producción con MFA): abre el puerto
+OK arranque legítimo (staging con host): abre el puerto
+## canal_e2e_018 [PASS]
+OK Chrome disponible para el E2E
+OK escritorio · el filtro «Canal» existe y por defecto es AMAZON
+OK escritorio · taxonomía del servidor: Amazon, Farmacias, Parafarmacias, Web propia, Distribución B2B; los canales sin fuente se marcan «no conectado»
+OK escritorio · ACTIVCORE no aparece como canal (es marca/línea)
+OK escritorio · con Amazon el panel de canal está oculto y los KPIs siguen igual
+OK escritorio · canal sin fuente ⇒ «NO CONECTADO · sin datos», sin ventas ficticias ni KPIs de Amazon
+OK escritorio · canal con fuente mock ⇒ «SIMULACIÓN», ventas netas y MARGEN BRUTO (aviso: sin costes comerciales)
+OK escritorio · una anulación total deja el canal «sin datos» (no 0 ni importes anulados)
+OK escritorio · el contexto del Director IA incluye el canal
+OK escritorio · Restablecer vuelve a Amazon y a los KPIs
+OK escritorio · sin errores de JavaScript
+OK móvil · el filtro «Canal» existe y por defecto es AMAZON
+OK móvil · taxonomía del servidor: Amazon, Farmacias, Parafarmacias, Web propia, Distribución B2B; los canales sin fuente se marcan «no conectado»
+OK móvil · ACTIVCORE no aparece como canal (es marca/línea)
+OK móvil · con Amazon el panel de canal está oculto y los KPIs siguen igual
+OK móvil · canal sin fuente ⇒ «NO CONECTADO · sin datos», sin ventas ficticias ni KPIs de Amazon
+OK móvil · canal con fuente mock ⇒ «SIMULACIÓN», ventas netas y MARGEN BRUTO (aviso: sin costes comerciales)
+OK móvil · una anulación total deja el canal «sin datos» (no 0 ni importes anulados)
+OK móvil · el contexto del Director IA incluye el canal
+OK móvil · Restablecer vuelve a Amazon y a los KPIs
+OK móvil · sin desbordamiento horizontal con el filtro nuevo
+OK móvil · sin errores de JavaScript
+## catalogo_013 [PASS]
+OK servidor real arranca
+OK login admin
+OK hay al menos 2 cuentas en el servidor
+OK 013 catálogo SIN sesión → 401
+OK 013 admin: catálogo autorizado con id estable, nombre y división (sin SKU/ASIN)
+OK 013 cuenta inexistente / vacía → 403
+OK reautenticación admin
+OK 013 los tres invitados sintéticos entran
+OK 013 viewer con ACL de catálogo: ve el catálogo de su cuenta
+OK 013 viewer en una cuenta que NO tiene → 403 (no se amplía el alcance)
+OK 013 viewer SIN ACL de catálogo: catálogo vacío y alcance explícito
+OK 013 approver: solo su cuenta (A1 → 403) y su catálogo
+OK 013 el catálogo es de solo lectura: POST → denegado
+OK 013 la respuesta no contiene SKU, ASIN, costes ni precios
+OK 013 reemitir: viewer → 403
+OK 013 reemitir: sin sesión → 401/403
+OK 013 reemitir (admin con reautenticación): enlace NUEVO distinto
+OK 013 el enlace antiguo ya no canjea; el nuevo sí
+OK 013 reemitir sobre un id inexistente → 400
+OK 013 el catálogo se sirve con Cache-Control: no-store
+OK 013 reemitir SIN token CSRF → denegado
+OK 013 auditoría de invitación/reemisión SIN secretos (ni tokens, ni contraseñas, ni semillas)
+OK 013 contexto válido con producto, rango y ámbito
+OK 013 contexto rechazado: producto de otra división
+OK 013 contexto rechazado: producto con inyección
+OK 013 contexto rechazado: rango invertido
+OK 013 contexto rechazado: fecha mal formada
+OK 013 contexto rechazado: granularidad
+OK 013 contexto rechazado: campo extra
+OK 013 contexto rechazado: país incompatible
+OK 014 ámbito con HTML enviado por el cliente: se descarta y se usa el del servidor
+OK 014 contexto hostil rechazado sin excepción: región lista
+OK 014 contexto hostil rechazado sin excepción: país objeto
+OK 014 contexto hostil rechazado sin excepción: línea número
+OK 014 contexto hostil rechazado sin excepción: producto null
+OK 014 contexto hostil rechazado sin excepción: periodo lista
+OK 014 contexto hostil rechazado sin excepción: fecha 30-feb
+OK 014 contexto hostil rechazado sin excepción: fecha mes 13
+OK 014 contexto hostil rechazado sin excepción: rango > 400 días
+OK 014 contexto hostil rechazado sin excepción: custom sin fechas
+OK 014 contexto hostil rechazado sin excepción: año 1900
+OK 014 contexto hostil rechazado sin excepción: producto no autorizado
+OK 014 contexto hostil rechazado sin excepción: scope enorme
+OK 014 contexto hostil rechazado sin excepción: context lista
+OK 014 contexto hostil rechazado sin excepción: context cadena
+OK 014 producto de catálogo AUTORIZADO aceptado; fuera del conjunto, no
+OK 014 ids demo-* solo en modo demo
+OK 014 scope y mode los deriva el servidor (lo del cliente se descarta)
+OK 013 node: el módulo de cálculo carga y devuelve el consolidado base
+OK 013 ponderación: suma de divisiones = consolidado
+OK 013 ponderación: suma de los 15 productos = consolidado
+OK 013 ponderación: suma de países = consolidado
+OK 013 IVA: bruto/neto = 1,21 en consolidado y en todas las combinaciones división×región
+OK 013 periodos: año = 12× mes; rango 30 días = mes
+OK 013 filtros incompatibles/inválidos → estado vacío explícito (sin cifras)
+OK 013 el margen ponderado (contribución/neto) es el mismo en el consolidado que el KPI de porcentaje
+OK el log del servidor no contiene contraseñas ni claves
+## ci_entorno [PASS]
+OK entorno limpio: rc=0
+OK cubre todos los nombres de FORBIDDEN_ENV del servidor y los secretos de despliegue
+OK cada variable real de integración con valor centinela: aborta (rc=1) y nombra la variable
+OK ningún valor centinela aparece en stdout/stderr (individual)
+OK todas a la vez: rc=1 y ningún centinela en los logs
+OK prefijos (minúsculas, SMTP_, AWS_) detectados sin imprimir valores
+## dash7 [PASS]
+OK ejemplo de dirección exacto: 49900 / 41239,67 / 1000 / 4990 / 8990 / 7485 / 5410 / 14364,67 / 34,83 %
+OK contribución = neto − fabricación − comisiones − logística − publicidad (sin overhead)
+OK donut: 5 tramos que suman las ventas netas y el 100 %
+OK ratio ponderado sobre netas (no promedio de %): suma de líneas = consolidado y ≠ promedio simple
+OK las 5 líneas AHT suman el consolidado en todas las magnitudes
+OK PHIVITAL: Suplementos + Nutrición deportiva = PHIVITAL
+OK Región/País: Europa + América = consolidado; España ⊂ Europa
+OK periodo: día = 1/30, año = ×12 del mes
+OK selección vacía → «Sin datos» (null), nunca ceros inventados
+OK regiones: Europa ES/DE/FR/IT y América US; CA/MX solo como futuros no activos
+OK series demo: 12 puntos, formas distintas por KPI
+OK [1920x1080] KPI y donut con el ejemplo coherente, rotulado DEMO
+OK [1920x1080] sin texto roto
+OK [1920x1080] sin menú lateral ni navegación Lanzamientos/Mis ventas/Productos visible
+OK [1920x1080] cabecera: marca AHT, Benchmarking, Director IA y sesión
+OK [1920x1080] filtros: línea, región, país y periodo Día/Semana/Mes/Año
+OK [1920x1080] subdivisión PHIVITAL solo con PHIVITAL
+OK [1920x1080] PHIVITAL → Todas / Suplementos nutricionales / Nutrición deportiva
+OK [1920x1080] el filtro cambia las cifras (PHIVITAL·Suplementos ≠ consolidado)
+OK [1920x1080] País depende de Región (Europa → ES/DE/FR/IT, sin EE. UU.)
+OK [1920x1080] América → EE. UU.; Canadá y México deshabilitados como futuros configurables
+OK [1920x1080] periodo Día reescala (41.239,67/30 = 1374,66 €)
+OK [1920x1080] Mes restablece el ejemplo
+OK [1920x1080] 16:9 sin desplazamiento vertical del dashboard
+OK [1920x1080] sin desbordamiento horizontal
+OK [1920x1080] chat Director IA: compositor multilínea, adjuntos, micrófono, enviar y pantalla completa
+OK [1920x1080] viewer: compositor en solo lectura, con aviso
+OK [1920x1080] notificaciones rotuladas DEMO, con estado, evidencia y contexto
+OK [1920x1080] seis KPI con gráfico individual diferenciado (línea, área, barras, escalones, puntos, medidor)
+OK [1920x1080] chat vacío sin textos de ejemplo
+OK [1920x1080] filtros no destruyen el chat: mismo nodo y borrador conservados
+OK [1920x1080] el contexto de filtros se muestra junto al chat
+OK [1920x1080] pantalla completa por clic real ocupa la ventana
+OK [1920x1080] pantalla completa se conserva al cambiar filtros y se sale con Escape
+OK [1920x1080] Escape cierra la pantalla completa
+OK [1920x1080] Director IA abre la pantalla existente
+OK [1920x1080] la marca AHT vuelve al dashboard
+OK [1920x1080] ruta interna conservada: lanz
+OK [1920x1080] ruta interna conservada: ventas
+OK [1920x1080] ruta interna conservada: prod
+OK [1920x1080] ruta interna conservada: hoyold
+OK [1920x1080] 0 errores JS, 0 externas, 0 escrituras
+OK [1440x900] KPI y donut con el ejemplo coherente, rotulado DEMO
+OK [1440x900] sin texto roto
+OK [1440x900] sin menú lateral ni navegación Lanzamientos/Mis ventas/Productos visible
+OK [1440x900] cabecera: marca AHT, Benchmarking, Director IA y sesión
+OK [1440x900] filtros: línea, región, país y periodo Día/Semana/Mes/Año
+OK [1440x900] subdivisión PHIVITAL solo con PHIVITAL
+OK [1440x900] PHIVITAL → Todas / Suplementos nutricionales / Nutrición deportiva
+OK [1440x900] el filtro cambia las cifras (PHIVITAL·Suplementos ≠ consolidado)
+OK [1440x900] País depende de Región (Europa → ES/DE/FR/IT, sin EE. UU.)
+OK [1440x900] América → EE. UU.; Canadá y México deshabilitados como futuros configurables
+OK [1440x900] periodo Día reescala (41.239,67/30 = 1374,66 €)
+OK [1440x900] Mes restablece el ejemplo
+OK [1440x900] 16:9 sin desplazamiento vertical del dashboard
+OK [1440x900] sin desbordamiento horizontal
+OK [1440x900] chat Director IA: compositor multilínea, adjuntos, micrófono, enviar y pantalla completa
+OK [1440x900] viewer: compositor en solo lectura, con aviso
+OK [1440x900] notificaciones rotuladas DEMO, con estado, evidencia y contexto
+OK [1440x900] seis KPI con gráfico individual diferenciado (línea, área, barras, escalones, puntos, medidor)
+OK [1440x900] chat vacío sin textos de ejemplo
+OK [1440x900] filtros no destruyen el chat: mismo nodo y borrador conservados
+OK [1440x900] el contexto de filtros se muestra junto al chat
+OK [1440x900] Director IA abre la pantalla existente
+OK [1440x900] la marca AHT vuelve al dashboard
+OK [1440x900] ruta interna conservada: lanz
+OK [1440x900] ruta interna conservada: ventas
+OK [1440x900] ruta interna conservada: prod
+OK [1440x900] ruta interna conservada: hoyold
+OK [1440x900] 0 errores JS, 0 externas, 0 escrituras
+OK [390x844] KPI y donut con el ejemplo coherente, rotulado DEMO
+OK [390x844] sin texto roto
+OK [390x844] sin menú lateral ni navegación Lanzamientos/Mis ventas/Productos visible
+OK [390x844] cabecera: marca AHT, Benchmarking, Director IA y sesión
+OK [390x844] filtros: línea, región, país y periodo Día/Semana/Mes/Año
+OK [390x844] subdivisión PHIVITAL solo con PHIVITAL
+OK [390x844] PHIVITAL → Todas / Suplementos nutricionales / Nutrición deportiva
+OK [390x844] el filtro cambia las cifras (PHIVITAL·Suplementos ≠ consolidado)
+OK [390x844] País depende de Región (Europa → ES/DE/FR/IT, sin EE. UU.)
+OK [390x844] América → EE. UU.; Canadá y México deshabilitados como futuros configurables
+OK [390x844] periodo Día reescala (41.239,67/30 = 1374,66 €)
+OK [390x844] Mes restablece el ejemplo
+OK [390x844] sin desbordamiento horizontal
+OK [390x844] chat Director IA: compositor multilínea, adjuntos, micrófono, enviar y pantalla completa
+OK [390x844] viewer: compositor en solo lectura, con aviso
+OK [390x844] notificaciones rotuladas DEMO, con estado, evidencia y contexto
+OK [390x844] seis KPI con gráfico individual diferenciado (línea, área, barras, escalones, puntos, medidor)
+OK [390x844] chat vacío sin textos de ejemplo
+OK [390x844] filtros no destruyen el chat: mismo nodo y borrador conservados
+OK [390x844] el contexto de filtros se muestra junto al chat
+OK [390x844] Director IA abre la pantalla existente
+OK [390x844] la marca AHT vuelve al dashboard
+OK [390x844] ruta interna conservada: lanz
+OK [390x844] ruta interna conservada: ventas
+OK [390x844] ruta interna conservada: prod
+OK [390x844] ruta interna conservada: hoyold
+OK [390x844] 0 errores JS, 0 externas, 0 escrituras
+OK cero conexiones externas (socket)
+## dash_e2e_013 [PASS]
+OK Chrome disponible para el E2E
+OK A cabecera: SIN selector técnico de cuenta en el dashboard
+OK A cabecera: contexto activo inequívoco («Cuenta: …») y acceso a Benchmarking, Director IA, admin y Salir
+OK B consolidado por defecto: producto «Todos», KPIs con datos
+OK B etiquetas: División, Producto, Región, País, Periodo y Restablecer visibles
+OK B división → el selector de producto solo ofrece productos de esa división (Todos + 3)
+OK B la división reduce el total (ponderado) respecto al consolidado
+OK B reparto exacto: ventas de Cosmética = 26 % del consolidado
+OK B producto concreto: total menor que su división (peso 50 %)
+OK B los 3 productos suman la división (reparto sin pérdidas)
+OK B cambiar de división REINICIA el producto (no queda un producto de otra división)
+OK B región → países de la región (América: EE. UU. activo; Canadá y México marcados como futuros) y país reiniciado
+OK B cambiar la región reinicia el país (filtro incompatible nunca queda aplicado)
+OK B el contexto mostrado nombra el ámbito (DEMO consolidado ficticio) y los filtros
+OK B rango de fechas: desde/hasta/granularidad visibles con valores por defecto
+OK B rango de 30 días ≡ periodo «mes»
+OK B rango invertido → ESTADO VACÍO explícito (sin cifras inventadas)
+OK B «Restablecer» devuelve consolidado, producto Todos, periodo mes y los KPIs base
+OK B IVA: bruto/neto = 1,21 también con división+región+país
+OK B todo en EUR (sin otra divisa mezclada) y sin errores de JavaScript
+OK C el selector de contexto de cuenta vive en Administración (con etiqueta)
+OK D móvil 390 px: sin desbordamiento horizontal con los filtros
+OK D móvil: filtros y botón Restablecer accesibles
+OK D móvil: el filtro de división funciona
+OK E abre el enlace: paso 1, sin aviso de reanudación
+OK E014 OTRO dispositivo con el mismo enlace NO retoma el alta: mensaje claro (reemisión) y sin paso 1
+OK E MISMO enlace + MISMO dispositivo tras abandonar/recargar: reanuda en el paso 1 con aviso de alta retomada
+OK E el alta retomada se completa con la semilla NUEVA y activa la cuenta
+OK E enlace ya activado: no se reutiliza y el mensaje lo explica; la credencial se borra del navegador
+OK E el panel muestra el estado «activada» de la invitación
+OK F alta sintética de viewer_f (viewer)
+OK F alta sintética de approver_f (approver)
+OK F viewer: ve el dashboard con filtros operativos y SIN botón de administración
+OK F viewer: el filtro cambia las cifras (solo lectura no impide filtrar)
+OK F viewer con 2 cuentas: selector ACOTADO y etiquetado («Cuenta autorizada») con solo sus cuentas
+OK F viewer: el catálogo de una cuenta que NO tiene → 403
+OK F viewer: administración → 403 en el servidor
+OK F014 cambio rápido de cuenta A→B→A: el catálogo y la cuenta activa son los de A (la respuesta tardía de B se descarta)
+OK F approver (1 cuenta, móvil): chip de contexto sin selector y sin botón admin
+OK G estado inicial: sin fallos ni bloqueo
+OK G 2 fallos de red NO bloquean (no se concluye nada por un fallo puntual)
+OK G tras 3 fallos consecutivos: bloqueo VISUAL local que cubre la pantalla
+OK G el aviso NO afirma que la sesión se haya cerrado en el servidor (lo desmiente) y ofrece reintentar
+OK G al volver la conexión con sesión válida el bloqueo se retira y la sesión sigue activa
+OK G con la sesión caducada/ausente al recuperar la red: pantalla de acceso (no datos)
+OK E sin errores de JavaScript en toda la sesión
+## demo_dos_bd [PASS]
+OK preparación: disco anterior con BD, 8 copias y restauración pendiente
+OK A verificador de separación: sin bloqueos
+OK A el servidor real arranca (STAGING+ONBOARDING) con BD y copias propias
+OK A descarga de respaldo (admin) = BD de DEMO (usuarios: solo admin; sin cuentas anteriores)
+OK A el respaldo descargado NO contiene usuarios ni cuentas anteriores
+OK A ninguna respuesta HTTP contiene datos de la BD anterior (8 rutas)
+OK A intento de salir del directorio /../data/amazon_pro.db → sin datos (HTTP 404)
+OK A intento de salir del directorio /%2e%2e/data/amazon_pro.db → sin datos (HTTP 404)
+OK A intento de salir del directorio /data/amazon_pro.db → sin datos (HTTP 404)
+OK A intento de salir del directorio /backups/ → sin datos (HTTP 404)
+OK A intento de salir del directorio /data/backups/respaldo_20261201T000000Z_00000000000000000000000000000001.db → sin datos (HTTP 404)
+OK A intento de salir del directorio /restore/pendiente.db → sin datos (HTTP 404)
+OK A intento de salir del directorio /..%2f..%2fdata%2famazon_pro.db → sin datos (HTTP 404)
+OK A intento de salir del directorio /static/../../data/amazon_pro.db → sin datos (HTTP 404)
+OK A el log del servidor no contiene datos anteriores ni secretos sintéticos
+OK A la BD anterior, sus 8 copias y su restauración pendiente quedan INTACTAS (sha256 y mtime)
+OK A no aparecen ficheros nuevos fuera de /demo (sin -wal/-shm/previo/aplicado junto a la BD anterior)
+OK A el directorio de la demo contiene su BD y sus copias
+OK B el verificador BLOQUEA la configuración (mismo directorio y copias compartidas)
+OK B (riesgo demostrado) la restauración pendiente de la BD anterior se APLICÓ sobre la BD de demo → datos anteriores expuestos en la demo
+OK B (riesgo demostrado) la rotación de copias de la demo BORRÓ copias de la BD anterior
+## demo_rollback [PASS]
+OK F0 base STAGING (sin onboarding): el admin entra con MFA
+OK F0 /alta no existe sin ONBOARDING
+OK F0 respaldo previo verificado (integridad + cadena de auditoría)
+OK F1 demo: el admin entra con MFA
+OK F1 el admin invita a un visor
+OK F1 alta del visor con TOTP
+OK F1 el visor entra con MFA
+OK F1 el visor lee la lista cerrada (200)
+OK F1 el visor NO escribe en /api/records
+OK F1 el visor NO escribe en /api/admin/invitar
+OK F1 el visor NO escribe en /api/v07/respaldo/subir
+OK F1 el visor NO lee /api/v07/respaldo
+OK F1 el visor NO lee /api/admin/usuarios
+OK F1 el visor NO lee /api/keepa/status
+OK F1 el admin NO escribe en staging (POST comercial 403)
+OK F1 respaldo por API (GET admin) disponible para el procedimiento
+OK F1 conectores no habilitados
+OK F2 ROLLBACK A (sin ONBOARDING, misma BD): el admin sigue entrando
+OK F2 las rutas de alta/administración de identidad desaparecen
+OK F2 el visor creado en la demo NO entra (fail-closed, sin factor legible)
+OK F3 ROLLBACK B (respaldo previo restaurado): el admin entra
+OK F3 el visor de la demo ya no existe tras restaurar
+OK F3 cadena de auditoría íntegra tras restaurar
+OK F4 demo: el admin entra con MFA
+OK F4 el admin invita a un visor
+OK F4 alta del visor con TOTP
+OK F4 el visor entra con MFA
+OK F4 el visor lee la lista cerrada (200)
+OK F4 el visor NO escribe en /api/records
+OK F4 el visor NO escribe en /api/admin/invitar
+OK F4 el visor NO escribe en /api/v07/respaldo/subir
+OK F4 el visor NO lee /api/v07/respaldo
+OK F4 el visor NO lee /api/admin/usuarios
+OK F4 el visor NO lee /api/keepa/status
+OK F4 el admin NO escribe en staging (POST comercial 403)
+OK F4 respaldo por API (GET admin) disponible para el procedimiento
+OK F4 conectores no habilitados
+OK F4 el procedimiento es repetible tras el rollback (alta de nuevo OK)
+OK PLANTILLA servicio y disco NUEVOS (no Frankfurt ni producción)
+OK PLANTILLA autoDeploy false y rama candidata independiente
+OK PLANTILLA STAGING=1 y ONBOARDING=1; conectores vacíos; IA/Keepa/worker apagados
+OK PLANTILLA secretos solo como sync:false (sin valores)
+OK PLANTILLA no define variables prohibidas ni VIEWER_PRODUCCION como clave
+## envfile [PASS]
+OK BOM de Notepad, CRLF, comillas, espacios y comentarios en línea
+OK nombres no permitidos (PATH) y valores vacíos se ignoran
+OK el marcador PEGA_AQUI_TU_CLAVE cuenta como «sin clave»
+OK no pisa variables ya definidas en el entorno (gana el entorno)
+OK load() devuelve SOLO nombres, nunca valores
+OK archivo inexistente → found=False sin error
+OK ruta por defecto: carpeta del usuario, fuera del proyecto
+OK forma de la clave: reconocible / con espacio / con comillas / corta
+OK estado público: avisa de formato dudoso sin mostrar la clave
+OK plantilla: ENABLE=0, presupuesto mensual y tope por ejecución ya fijados, sin clave real
+OK CONFIGURAR_CLAVE.bat: ASCII puro y finales de línea de Windows (CRLF)
+OK VERIFICAR_CONFIGURACION.bat: ASCII puro y finales de línea de Windows (CRLF)
+OK INICIAR.bat: ASCII puro y finales de línea de Windows (CRLF)
+OK CONFIGURAR_CLAVE.bat crea el archivo en %USERPROFILE%\AmazonPro fuera del proyecto y no pisa uno existente
+OK .gitignore bloquea *.env, ai.env, data/ y bases de datos
+OK ningún archivo del proyecto contiene una clave con forma sk-… (salvo centinelas de prueba)
+OK servidor lee la clave del archivo del usuario (key_present) pero con ENABLE=0 → DESHABILITADA
+OK Director con clave cargada y ENABLE=0: respuesta determinista y CERO peticiones al proveedor
+OK la salida del servidor indica solo que la configuración local fue encontrada (sin rutas ni nombres) y nunca la clave
+OK la clave del archivo no aparece en la BD ni en respuestas
+OK VERIFICAR (preflight) con la clave del archivo: dice DESHABILITADA, no imprime la clave, no hace red
+## icono_aht_pro [PASS]
+OK /icons/icon-192.png: 200, MIME image/png, PNG de 192x192, nosniff, sin sesión
+OK /icons/icon-512.png: 200, MIME image/png, PNG de 512x512, nosniff, sin sesión
+OK /icons/icon-maskable-512.png: 200, MIME image/png, PNG de 512x512, nosniff, sin sesión
+OK /icons/apple-touch-icon.png: 200, MIME image/png, PNG de 180x180, nosniff, sin sesión
+OK /icons/favicon-32.png: 200, MIME image/png, PNG de 32x32, nosniff, sin sesión
+OK /favicon.ico: 200, image/x-icon, cabecera ICO válida con 16/32/48 px (antes 204)
+OK manifest: 200 y MIME application/manifest+json
+OK manifest mínimo: nombre, standalone, start_url y scope «/», colores petróleo
+OK manifest: iconos 192 y 512 «any» y 512 «maskable» que existen y se sirven
+OK manifest sin service worker, sin cachés, sin start_url con datos ni claves extrañas
+OK CSP permite manifest-src 'self' y no se amplía (default-src 'none', sin 'unsafe-eval', img-src solo self/data)
+OK index.html enlaza favicon, PNG 32, apple-touch-icon, manifest y theme-color
+OK el HTML no registra ningún service worker
+OK ICON-002: instalar.js servido como JavaScript, cargado por index.html y bajo la CSP (script-src 'self', sin inline)
+OK ICON-002: usa beforeinstallprompt con confirmación del navegador (prompt), y guía Windows/Android/iPhone
+OK ICON-002: sin service worker, sin almacenamiento, sin red ni credenciales en el script
+OK no existe /sw.js ni service worker servido
+OK ruta no permitida /icons/../server.py: no sirve ficheros fuera de la lista cerrada
+OK ruta no permitida /icons/%2e%2e/server.py: no sirve ficheros fuera de la lista cerrada
+OK ruta no permitida /icons/icon-192.png/../../server.py: no sirve ficheros fuera de la lista cerrada
+OK ruta no permitida /icons/: no sirve ficheros fuera de la lista cerrada
+OK ruta no permitida /icons/otro.png: no sirve ficheros fuera de la lista cerrada
+OK ruta no permitida /assets/icons/manifest.webmanifest: no sirve ficheros fuera de la lista cerrada
+OK ruta no permitida /assets/aht_amazon_pro.ico: no sirve ficheros fuera de la lista cerrada
+OK ruta no permitida /icons/icon-192.png?x=../../server.py: no sirve ficheros fuera de la lista cerrada
+OK host/proto incorrecto: los iconos no esquivan el perímetro (403)
+OK petición CORS del propio origen (manifest) permitida
+OK el estático no abre datos: /api/me sin sesión sigue sin usuario y /api/status exige sesión
+OK HEAD de icono responde sin cuerpo útil y con el mismo MIME
+## inventario_e2e_019 [PASS]
+OK Chrome disponible para el E2E
+OK escritorio · una sola tarjeta permanente «Unidades en inventario» fuera de la rejilla de KPI (escenario de alerta: 68 disponibles)
+OK escritorio · corte, SIMULACIÓN, desglose y señal breve de alerta (solo recomendación)
+OK escritorio · los 6 KPI aprobados siguen intactos y NO hay bloque «Distribución del inventario»
+OK escritorio · alerta de inventario DENTRO de «Notificaciones del Director IA» (sin panel duplicado): SKU, nivel, fecha de falta y fecha límite
+OK escritorio · el detalle (lead times, fórmula, BOM, recomendación) está cerrado hasta pedirlo y es solo recomendación
+OK escritorio · detalle bajo demanda: punto de pedido, plazos 30+10+5+3 = 48 d, materia prima y revisión humana
+OK escritorio · detalle de stock bajo demanda: lote L1 y ALM-GU/FBA-ES/TRANSITO, sin materias primas
+OK escritorio · «Más filtros» contextual para canales CRM (cerrado por defecto) y el panel muestra ventas, unidades y margen bruto del canal
+OK escritorio · selectores visibles: ubicación (CCAA con nombre), provincia, localidad, comercial, cliente y estado
+OK escritorio · filtro MD (Madrid): ventas y unidades coherentes (1080,00 · 60) y el filtro se declara
+OK escritorio · MD + comercial VEN-02 ⇒ «sin datos para el filtro (no es cero)», no importes
+OK escritorio · MD + comercial + cliente + localidad + estado combinados ⇒ 1080,00 y las 5 condiciones declaradas
+OK escritorio · el stock compartido NO cambia con comercial/cliente/canal/ubicación (68)
+OK escritorio · periodo «Día» + mismos filtros ⇒ sin datos (periodo combinado con ubicación/cliente/comercial)
+OK escritorio · Web propia: filtros reiniciados al cambiar de canal; sin selector de comercial (no hay datos) y dato desconocido DECLARADO
+OK escritorio · Web propia + Castilla-La Mancha ⇒ 725,00 · 25 uds
+OK escritorio · Farmacias (anual) ⇒ 1000,00 · 40 uds; el stock sigue en 68
+OK escritorio · Amazon por marketplace (ES): el panel aparece con el filtro declarado o «sin datos» (nunca 0 ficticio)
+OK escritorio · producto del catálogo SIN datos de inventario ⇒ «Sin datos» (no 0)
+OK escritorio · Restablecer vuelve a Amazon, sin filtros contextuales y con el total (68)
+OK escritorio · el endpoint sin sesión no responde datos
+OK escritorio · sin errores de JavaScript
+OK móvil · una sola tarjeta permanente «Unidades en inventario» fuera de la rejilla de KPI (escenario de alerta: 68 disponibles)
+OK móvil · corte, SIMULACIÓN, desglose y señal breve de alerta (solo recomendación)
+OK móvil · los 6 KPI aprobados siguen intactos y NO hay bloque «Distribución del inventario»
+OK móvil · alerta de inventario DENTRO de «Notificaciones del Director IA» (sin panel duplicado): SKU, nivel, fecha de falta y fecha límite
+OK móvil · el detalle (lead times, fórmula, BOM, recomendación) está cerrado hasta pedirlo y es solo recomendación
+OK móvil · detalle bajo demanda: punto de pedido, plazos 30+10+5+3 = 48 d, materia prima y revisión humana
+OK móvil · detalle de stock bajo demanda: lote L1 y ALM-GU/FBA-ES/TRANSITO, sin materias primas
+OK móvil · «Más filtros» contextual para canales CRM (cerrado por defecto) y el panel muestra ventas, unidades y margen bruto del canal
+OK móvil · selectores visibles: ubicación (CCAA con nombre), provincia, localidad, comercial, cliente y estado
+OK móvil · filtro MD (Madrid): ventas y unidades coherentes (1080,00 · 60) y el filtro se declara
+OK móvil · MD + comercial VEN-02 ⇒ «sin datos para el filtro (no es cero)», no importes
+OK móvil · MD + comercial + cliente + localidad + estado combinados ⇒ 1080,00 y las 5 condiciones declaradas
+OK móvil · el stock compartido NO cambia con comercial/cliente/canal/ubicación (68)
+OK móvil · periodo «Día» + mismos filtros ⇒ sin datos (periodo combinado con ubicación/cliente/comercial)
+OK móvil · Web propia: filtros reiniciados al cambiar de canal; sin selector de comercial (no hay datos) y dato desconocido DECLARADO
+OK móvil · Web propia + Castilla-La Mancha ⇒ 725,00 · 25 uds
+OK móvil · Farmacias (anual) ⇒ 1000,00 · 40 uds; el stock sigue en 68
+OK móvil · Amazon por marketplace (ES): el panel aparece con el filtro declarado o «sin datos» (nunca 0 ficticio)
+OK móvil · producto del catálogo SIN datos de inventario ⇒ «Sin datos» (no 0)
+OK móvil · Restablecer vuelve a Amazon, sin filtros contextuales y con el total (68)
+OK móvil · el endpoint sin sesión no responde datos
+OK móvil · sin desbordamiento horizontal con el filtro nuevo
+OK móvil · sin errores de JavaScript
+## inventario_e2e_020 [PASS]
+OK Chrome disponible para el E2E
+OK escritorio · tarjeta única leída del ledger PERSISTENTE (268 disponibles) con corte y SIMULACIÓN
+OK escritorio · frescura y estado de fuente visibles (al día, último movimiento, conflictos) y fuentes NO conectadas explícitas
+OK escritorio · los 6 KPI aprobados intactos, sin bloque «Distribución del inventario»
+OK escritorio · alerta dentro de «Notificaciones del Director IA» (sin panel duplicado), sin acciones automáticas
+OK escritorio · filtros sobre el CRM persistido: farmacias ⇒ ventas 1000,00 · 40 uds, stock compartido sin cambios
+OK escritorio · una ingesta posterior (OF-002, +10) aparece al recargar sin reiniciar el servidor: 278
+OK escritorio · sin errores de JavaScript
+OK móvil · tarjeta única leída del ledger PERSISTENTE (268 disponibles) con corte y SIMULACIÓN
+OK móvil · frescura y estado de fuente visibles (al día, último movimiento, conflictos) y fuentes NO conectadas explícitas
+OK móvil · los 6 KPI aprobados intactos, sin bloque «Distribución del inventario»
+OK móvil · alerta dentro de «Notificaciones del Director IA» (sin panel duplicado), sin acciones automáticas
+OK móvil · filtros sobre el CRM persistido: farmacias ⇒ ventas 1000,00 · 40 uds, stock compartido sin cambios
+OK móvil · sin errores de JavaScript
+OK endpoint de fuentes sin sesión ⇒ 401/403
+## migracion_segura [PASS]
+OK la clave privada se guarda cifrada con frase
+OK el archivo cifrado no contiene datos en claro ni marcas de sesión ni cabecera SQLite
+OK ni el archivo ni el origen contienen la clave privada
+OK sin residuos temporales tras crear la copia (directorio temporal vigilado vacío)
+OK SHA-256 incorrecto: rechazado y NO se crea la base
+OK archivo alterado (aun con su propio SHA): etiqueta GCM rechaza y NO se crea la base
+OK clave privada equivocada: rechazado y NO se crea la base
+OK restauración en la estación: integridad SQLite y cadena de auditoría verificadas
+OK sin sesiones heredadas y con todos los registros de negocio
+OK ningún token ni CSRF de las sesiones del origen aparece en la base restaurada
+OK sin residuos temporales tras restaurar
+OK la base restaurada nace 0600
+OK el manifiesto no contiene datos de negocio ni tokens de sesión
+OK verificar_migracion: restaurado = corte autenticado del origen (sin transferir BASE_ORIGEN.db)
+OK CLI verificar: código 0
+OK el servicio nuevo valida (hash, integridad, auditoría) y deja la restauración PENDIENTE
+OK al arrancar se aplica la restauración
+OK verificar_migracion: servicio nuevo = corte del origen
+OK en el directorio del servicio nuevo (incluida la carpeta restore/ y copias) NO hay material de clave privada
+OK el servicio nuevo no tiene en su entorno variable de clave privada ni frase (el procedimiento no la requiere)
+OK la contraseña ANTIGUA del origen sigue activa tras restaurar hasta rotarla (por eso se rota)
+OK tras rotar: la contraseña antigua falla con un TOTP válido del factor nuevo
+OK tras rotar: el factor TOTP ANTIGUO (otro secreto) no entra aunque la contraseña sea la nueva
+OK contraseña nueva + factor nuevo: entra
+OK las sesiones heredadas siguen inexistentes y solo hay la nueva
+OK base corrupta subida: rechazada antes de dejarla pendiente
+OK el destino sigue intacto tras el intento corrupto
+OK el ORIGEN no se modifica en ningún paso (rollback = seguir usándolo)
+OK escritura posterior a la copia: verificar_migracion la DETECTA (no hay pérdida silenciosa) y bloquea el cierre del servicio antiguo
+OK UPDATE de igual cardinalidad en records: DETECTADO por huella de contenido
+OK UPDATE de rol en users (cardinalidad igual): DETECTADO
+OK rotación de contraseña/historial/sesión NUEVA: cambio esperado, NO se marca como fallo
+OK ...pero una sesión en el destino sí falla si no se permiten sesiones
+OK auditoría posterior al corte (p. ej. restauración): aceptada e informada
+OK historial de auditoría reescrito: rechazado
+OK manifiesto manipulado: MAC rechaza
+OK clave de manifiesto equivocada: rechazado
+OK clave de manifiesto demasiado corta: rechazada
+OK la salida de la verificación no imprime datos de negocio
+OK el manifiesto del corte sigue validando el destino aunque el origen siga escribiéndose
+OK restore/create: carpeta de trabajo 0700 y fichero 0600 DESDE su creación (umask 000)
+OK resultado final 0600 con umask 000
+OK fallo de verificación al restaurar: sin base publicada y sin carpeta de trabajo residual
+OK fallo al escribir la copia cifrada: sin archivo y sin residuos
+OK Windows (simulado): la ACL se restringe y se exige ANTES de crear el fichero candidato
+OK Windows (simulado): ACL que concede acceso a «Todos» → rechazo sin crear el candidato ni dejar residuos
+OK tipos SQLite distintos → representaciones canónicas todas distintas (NULL/INT/REAL/TEXT/BLOB, 0 vs -0.0)
+OK TEXT '61' y BLOB x'61' no colisionan
+OK el mismo valor lógico con distinto tipo en una columna sin afinidad produce huellas de tabla distintas
+OK TEXT cambiado a BLOB con los mismos bytes en records: DETECTADO
+OK manifiesto v1 (serializador sin tipos) rechazado
+OK escritura concurrente durante el corte: el manifiesto NO se emite
+OK clave HMAC legible por otros (0644): rechazada
+OK clave HMAC a través de un enlace simbólico: rechazada
+OK manifiesto creado 0600 aun con umask 000
+OK el manifiesto existente no se sobrescribe
+OK el manifiesto no contiene la clave HMAC
+OK limpieza fallida tras restaurar: se notifica con la ruta (sin datos) y no se calla
+OK limpieza fallida durante un error: el error original sale con nota de residuos y aviso en stderr
+OK proteger_acl FICHERO: concede F sin (OI)(CI) (usuario y SYSTEM)
+OK proteger_acl CARPETA: conserva (OI)(CI)F para que lo creado dentro herede
+OK proteger_acl: es_directorio explícito prevalece
+OK acl_sin_acceso: DACL VACÍA («D:PAI») = nadie accede (el caso real)
+OK acl_sin_acceso: DACL NULA no es «vacía» (la rechaza acl_infractores)
+OK acl_infractores sola NO basta: DACL vacía no tiene infractores
+OK acl_sin_acceso: usuario con FA efectivo → acceso
+OK acl_sin_acceso: máscara hexadecimal de control total → acceso
+OK acl_sin_acceso: solo SYSTEM → el usuario NO tiene acceso
+OK acl_sin_acceso: solo lectura → no basta (hay que escribir/borrar el fichero propio)
+OK acl_sin_acceso: ACE solo-herencia (IO) en un fichero no concede acceso
+OK acl_sin_acceso: denegación al usuario anula su acceso
+OK acl_sin_acceso: acceso de OTRO usuario no cuenta
+OK exigir_acl: DACL vacía → se rechaza (antes pasaba por «sin infractores»)
+OK exigir_acl: DACL correcta → pasa
+OK exigir_acl: tercero con acceso → sigue rechazado (control NO debilitado)
+OK exigir_acl: Everyone aunque el usuario tenga acceso → rechazado
+## onboarding_004 [PASS]
+OK A1 ONBOARDING sin clave maestra: arranque rechazado (SEED_KEY_AUSENTE)
+OK A2 clave maestra inválida rechazada: v1:corta
+OK A2 clave maestra inválida rechazada: v1:eHh4eHh4eHh
+OK A2 clave maestra inválida rechazada: sinversion
+OK A2 clave maestra inválida rechazada: v1:AAECAwQFBgc
+OK A3 clave válida (o con versión anterior para rotación): sin problemas
+OK A4 ONBOARDING en staging exige factor del administrador (MFA_AUSENTE sin AMAZON_PRO_MFA_CONFIG)
+OK A5 sin ONBOARDING el comportamiento anterior no cambia (staging sin MFA válido)
+OK A6 make_server sin clave maestra no crea el servidor (fail-closed)
+OK A7 cifrado: la clave de 32 bytes y el formato vN:base64 son obligatorios; generar_clave produce una válida
+OK B1 sin sesión GET /api/admin/usuarios → 401
+OK B2 admin entra (contraseña + TOTP)
+OK B3 invitar SIN reautenticación reciente → 403 (reauth)
+OK B4 reautenticación con contraseña incorrecta → 401
+OK B5 reautenticación válida
+OK B6 invitar sin CSRF → 403
+OK B7 no se puede invitar como admin
+OK B8 rol desconocido rechazado
+OK B9 nombre de usuario inválido rechazado
+OK B10 usuario existente (admin) no invitable
+OK B11 caducidad fuera de rango rechazada
+OK B12 invitación creada: enlace HTTPS con el token SOLO en el fragmento
+OK B13 en la BD solo existe el HASH del token (el token no aparece)
+OK B14 invitación duplicada para el mismo usuario rechazada
+OK B15 listado de invitaciones: estado pendiente y SIN token ni hash
+OK B16 revocar invitación
+OK B17 invitación REVOCADA no se puede canjear
+OK B18 invitación CADUCADA no se puede canjear
+OK C1 /alta sirve la página pública con CSP estricta, no-store y sin referrer
+OK C2 alta.js borra el token de la URL (replaceState) ANTES de enviarlo y lo manda en el cuerpo POST
+OK C3 la página no carga recursos externos (sin http(s):// salvo rutas propias)
+OK C4 token inexistente: 400 uniforme sin detalle
+OK C5 canje válido: devuelve sesión de alta, usuario y rol (sin token de invitación)
+OK C6a 014 el poseedor del ENLACE ya canjeado, sin la credencial del dispositivo, NO obtiene sesión de alta
+OK C6b credencial de reanudación errónea → 400 sin sesión
+OK C6 REANUDACIÓN con la credencial privada del dispositivo: rota la sesión de alta (la anterior queda inválida)
+OK C6c el servidor guarda solo el HASH de la credencial
+OK C7 la cuenta NO existe ni está activa antes de confirmar el segundo factor
+OK C8 contraseña rechazada (corta)
+OK C8 contraseña rechazada (sin dígitos)
+OK C8 contraseña rechazada (contiene el usuario)
+OK C9 contraseña sin sesión de alta válida → 400
+OK C10 contraseña aceptada: QR local en SVG + clave manual (solo para el titular)
+OK C11 el QR no referencia servicios externos (solo el espacio de nombres SVG)
+OK C12 código incorrecto → 400 y la cuenta sigue sin existir
+OK C13 el fallo de confirmación queda contado (persistente)
+OK C14 confirmación con TOTP válido: cuenta ACTIVADA como viewer
+OK C15 la sesión de alta no se puede reutilizar tras activar
+OK C16 el código usado en la confirmación NO sirve para iniciar sesión (anti-replay)
+OK C17 el titular inicia sesión con SU contraseña + SU TOTP
+OK C18 invitación consumida y datos temporales borrados
+OK C19 en BD no hay contraseña, semilla TOTP en claro ni enlaces
+OK C20 factor guardado cifrado AES-256-GCM: versión de clave, nonce de 12 bytes y texto cifrado con etiqueta
+OK C21 CANJE CONCURRENTE: de 12 canjes simultáneos queda exactamente UNA sesión de alta válida
+OK C22 tras 5 códigos erróneos la invitación queda BLOQUEADA
+OK C23 sesión de alta CADUCADA (15 min) no permite continuar
+OK C24 LIMITACIÓN de intentos en el canje: se obtiene 429 tras ráfagas
+OK D1 /api/me: role=viewer real
+OK D2 lectura ejecutiva autorizada (lista cerrada) → 200
+OK D3 todo lo que no está en la lista cerrada → 403/404 para el viewer
+OK D4 el viewer NO es administrador efectivo: no ve usuarios ni invitaciones ni auditoría
+OK D5 el viewer no puede escribir ni administrar (403)
+OK D6 el admin real SÍ accede a la administración
+OK E1 cambio con contraseña actual incorrecta → 400
+OK E2 cambio sin CSRF → 403
+OK E3 cambio sin sesión → 401
+OK E4 contraseña nueva floja → 400
+OK E5 cambio válido (contraseña actual + TOTP)
+OK E6 tras el cambio se REVOCAN las sesiones del titular
+OK E7 la contraseña anterior ya no sirve
+OK E8 la nueva contraseña sirve
+OK E9 segundo cambio inmediato bloqueado por la antigüedad mínima (política existente intacta)
+OK F1 listado de usuarios: rol, estado, MFA y origen, SIN hashes ni semillas
+OK F2 suspender usuario
+OK F3 suspensión cierra las sesiones vivas
+OK F4 usuario suspendido no puede entrar
+OK F5 reactivar usuario
+OK F6 usuario reactivado entra de nuevo
+OK F7 el administrador no puede suspenderse a sí mismo
+OK F8 revocar sesiones de un usuario
+OK F9 usuario inexistente → 400
+OK F10 recuperación segura: el admin genera un enlace de un solo uso (no una contraseña)
+OK F11 recuperación: no se puede reutilizar la contraseña anterior
+OK F12 recuperación confirmada con el factor NUEVO
+OK F13 tras recuperar, el factor y la contraseña ANTIGUOS no sirven
+OK F14 con contraseña y TOTP nuevos entra
+OK F15 la recuperación del administrador NO se hace por invitación
+OK F16 auditoría de identidad: invitaciones, alta, suspensión, recuperación, cambio de contraseña
+OK F17 la auditoría no contiene contraseñas, tokens, semillas ni códigos
+OK G0 antes de manipular, el factor funciona
+OK G1 TEXTO CIFRADO MANIPULADO: el inicio de sesión se deniega (fail-closed, etiqueta GCM)
+OK G2 restaurado el dato original, vuelve a funcionar
+OK G3 AAD: el factor de un usuario copiado a otro NO se descifra
+OK G4 la manipulación queda auditada como fallo de acceso (login.fail, motivo factor) sin secretos
+OK H1 la copia de seguridad NO contiene la clave maestra, semillas en claro ni contraseñas
+OK H2 CLAVE MAESTRA PERDIDA/DISTINTA: el titular no puede entrar (fail-closed)
+OK H3 con clave perdida, el administrador de entorno SÍ puede entrar (recuperación del operador)
+OK H4 RESTAURACIÓN con la clave correcta: el titular entra
+OK H5 ROTACIÓN: con v2 vigente y v1 anterior sigue funcionando
+OK H6 rotación: todos los factores re-cifrados con la versión vigente (v2)
+OK H7 retirada de la clave v1 tras rotar: sigue funcionando solo con v2
+OK I1 STAGING: ni el admin escribe fuera de identidad (comercial, conectores, SP-API, coworkers) → 403/404
+OK I2 STAGING: las operaciones de identidad sí funcionan (invitar)
+OK I3 el perfil APPROVER se puede invitar (validado en servidor)
+OK I4 auditoría: los intentos de escritura ajena quedan registrados
+OK J1 respuestas de identidad: no-store, nosniff, sin referrer, HSTS
+OK J2 NINGÚN secreto (contraseñas, tokens, semillas, claves maestras) aparece en los registros del servidor
+OK J3 los registros no contienen el fragmento /alta#
+OK J4 la interfaz de administración no guarda enlaces ni secretos en almacenamiento del navegador ni los envía a terceros
+## onboarding_005 [PASS]
+OK 1.1 CONFIRMACIONES CONCURRENTES (10 hilos, código válido): exactamente una activa la cuenta
+OK 1.2 una sola fila de usuario y de factor, invitación consumida y sin secretos
+OK 1.3 CONFIRM vs SET_PASSWORD concurrentes (25 rondas): nunca se activa con una semilla distinta de la validada ni queda estado a medias (activadas=25)
+OK 1.4 semilla pendiente cambiada: el código de la semilla ANTERIOR no activa la cuenta
+OK 1.5 …y el de la semilla vigente sí
+OK 1.6 matching_step=None ⇒ cuenta NO activada y fallo contado
+OK 1.7 código vacío/None/no numérico no activa
+OK 1.8 REVOCACIÓN vs CONFIRMACIÓN concurrentes (20 rondas): o se activa y no se revoca, o se revoca y no se activa; nunca ambas ni secretos residuales
+OK 1.9 sesión de alta caducada: confirm no activa
+OK 1.10 invitación de alta para un usuario YA existente: no sobrescribe la cuenta (hash intacto, factor intacto)
+OK 2.1 recuperación con confirmaciones concurrentes: una sola prospera; el factor antiguo queda sustituido
+OK 2.2 recuperar un usuario SUSPENDIDO se rechaza (hay que reactivarlo antes, de forma explícita)
+OK 2.3 suspender a un usuario revoca sus invitaciones en curso y borra sus secretos pendientes
+OK 2.4 …y la confirmación posterior no reactiva ni cambia nada
+OK 2.5 la recuperación conserva el estado (no reactiva a un suspendido): reactivación solo por set_active
+OK 3.1 invitación BLOQUEADA: hash de contraseña y semilla cifrada borrados
+OK 3.2 invitación CADUCADA en curso: secretos borrados al expirar
+OK 3.3 invitación REVOCADA en curso: secretos borrados
+OK 3.4 ninguna invitación cerrada conserva material cifrado o hash
+OK 3.5 al arrancar se purgan restos de invitaciones cerradas
+OK 4.1 la rotación re-cifra factores activos Y semillas de incorporaciones pendientes
+OK 4.2 sin la clave v1, la incorporación pendiente se completa y el factor activo sigue valiendo
+OK 5.1 scrypt limitado por sesión de alta: tras 5 contraseñas se rechaza
+OK 5.2 PRESUPUESTO ATÓMICO: 24 solicitudes paralelas a set_password → como máximo 5 calculan scrypt (calculados=5)
+OK 5.2b el contador persistido no supera el límite y el resto fue rechazado SIN coste
+OK 5.2c durante el scrypt el hilo que calcula NO retiene el bloqueo de la BD
+OK 5.2d concurrencia global de scrypt ≤ 4 (≈64 MiB)
+OK 5.2e RECUPERACIÓN con contraseña repetida (rechazada por historial): ≤5 intentos calculan (cotejo con historial incluido); el resto sin coste
+OK 5.2f y tras agotar el presupuesto una contraseña NUEVA válida también se rechaza (sesión de alta agotada)
+OK 5.4 _enrolling es SOLO LECTURA: no escribe ni deja transacción abierta
+OK 5.5 sweep() aplica la caducidad con commit propio (sin transacción pendiente) y purga secretos
+OK 5.6 set_password con sesión caducada: error limpio y SIN transacción abierta
+OK 5.6 confirm con sesión caducada: error limpio y SIN transacción abierta
+OK 5.6 current_enrollment con sesión caducada: error limpio y SIN transacción abierta
+OK 5.7 invite (duplicado): error limpio sin transacción abierta
+OK 5.7 revoke inexistente: error limpio sin transacción abierta
+OK 5.8 tras list_invitations la sesión caducada está cerrada y sus secretos purgados
+OK 5.3 confirm(): una sola transacción BEGIN IMMEDIATE de activación (la caducidad va antes, con sweep() propio)
+OK 6.1 COMPATIBILIDAD: el admin de entorno (MFA_CONFIG) entra con ONBOARDING activo
+OK 6.2 COMPATIBILIDAD: un viewer existente sembrado por entorno (factor de entorno) sigue entrando
+OK 6.3 …con su rol real viewer
+OK 6.4 SEPARACIÓN DE PERFILES (approver): rol real, sin acceso a administración (GET y POST → 403)
+OK 6.5 (approver) en staging no escribe nada comercial (403/404)
+OK 6.4 SEPARACIÓN DE PERFILES (analyst): rol real, sin acceso a administración (GET y POST → 403)
+OK 6.5 (analyst) en staging no escribe nada comercial (403/404)
+OK 6.4 SEPARACIÓN DE PERFILES (viewer): rol real, sin acceso a administración (GET y POST → 403)
+OK 6.5 (viewer) en staging no escribe nada comercial (403/404)
+OK 6.6 REVOCACIÓN EFECTIVA: tras cerrar sesiones, la cookie antigua deja de valer en cualquier ruta
+OK 6.7 usuario suspendido: la sesión viva muere y no puede volver a entrar
+OK 6.8 cuerpo sobredimensionado en /api/alta/* → 413
+OK 6.9 Content-Type no JSON → 415
+OK 6.10 JSON no objeto/ inválido → 400
+OK 6.11 Host ajeno, sin TLS u Origin ajeno → 403 en rutas públicas
+OK 6.12 tipos erróneos (token numérico, enroll lista, code objeto) → 400 sin excepción
+OK 6.13 las rutas públicas no aceptan GET como método de alta ni exponen datos
+OK 6.14 /api/admin/* sin sesión → 401
+OK 6.15 tokens de alta no sirven como cookie de sesión
+OK 6.16 respaldo con una incorporación pendiente: sin semilla en claro, sin contraseña, sin token ni clave maestra
+OK 6.17 registros del servidor sin secretos (contraseñas, semillas, tokens, claves)
+OK 6.18 la factoría de claves no se imprime y no hay `print` de secretos en identidad.py
+OK 7.1 sin ONBOARDING no existe Identity y /alta responde 404
+OK 7.2 sin ONBOARDING las rutas de alta/administración no responden (403/404, como en ccc47a9)
+OK 7.3 sin ONBOARDING no se crean las tablas de invitaciones ni de factores
+OK 8.1 respaldo cifrado de la BD con identidades (flujo existente): el archivo no contiene semillas, contraseñas ni la clave maestra
+OK 8.2 restauración de prueba: integridad OK y SHA-256 verificado
+OK 8.3 SHA-256 incorrecto: la restauración se rechaza y no deja base parcial
+OK 8.4 BD restaurada + clave maestra correcta: el factor activo se descifra y la incorporación pendiente puede completarse
+OK 8.5 BD restaurada SIN la clave maestra correcta: ningún factor es legible (fail-closed)
+OK 8.6 Dockerfile instala con --require-hashes y solo ruedas (--only-binary) desde requirements-ci-hashes.txt
+OK 8.7 cryptography==51.0.1: misma versión en ops y en el fichero de hashes, con sha256
+OK 8.7 segno==1.6.6: misma versión en ops y en el fichero de hashes, con sha256
+OK 8.8 el fichero de hashes cubre las dependencias transitivas de cryptography (cffi, pycparser)
+## onboarding_006_modo [PASS]
+OK PRODUCCIONLIKE el modo efectivo es el esperado (cabecera X-Env ausente)
+OK PRODUCCIONLIKE el administrador entra con contraseña + TOTP
+OK PRODUCCIONLIKE alta completa con TOTP en este modo
+OK PRODUCCIONLIKE el titular entra
+OK PRODUCCIONLIKE lectura ejecutiva del viewer: 403 (producción-like, VIEWER_PRODUCCION apagada: comportamiento de diseño)
+OK PRODUCCIONLIKE el viewer nunca administra
+OK PRODUCCIONLIKE NEG visor sin segundo factor no entra (MFA obligatorio)
+OK PRODUCCIONLIKE NEG visor: sin sesión → 401
+OK PRODUCCIONLIKE NEG visor no lee /api/v07/respaldo
+OK PRODUCCIONLIKE NEG visor no lee /api/keepa/status
+OK PRODUCCIONLIKE NEG visor no lee /api/v06/ai/calls
+OK PRODUCCIONLIKE NEG visor no lee /api/admin/usuarios
+OK PRODUCCIONLIKE NEG visor no lee /api/admin/identidad
+OK PRODUCCIONLIKE NEG visor no escribe en /api/records (POST)
+OK PRODUCCIONLIKE NEG visor no escribe en /api/v07/respaldo/subir (POST)
+OK PRODUCCIONLIKE NEG visor no escribe en /api/admin/invitar (POST)
+OK PRODUCCIONLIKE NEG visor no escribe en /api/accounts (POST)
+OK PRODUCCIONLIKE NEG visor sin CSRF tampoco
+OK PRODUCCIONLIKE conectores: ninguno CONECTADO ni habilitado con AMAZON_PRO_CONNECTORS sin definir
+OK PRODUCCIONLIKE descarga de respaldo por API (admin): 200 y cabecera SHA-256
+OK PRODUCCIONLIKE restauración por API: alcanzable (400 por contenido inválido, no 403)
+OK STAGING el modo efectivo es el esperado (cabecera X-Env presente)
+OK STAGING el administrador entra con contraseña + TOTP
+OK STAGING alta completa con TOTP en este modo
+OK STAGING el titular entra
+OK STAGING lectura ejecutiva del viewer: 200 (lista cerrada)
+OK STAGING el viewer nunca administra
+OK STAGING NEG visor sin segundo factor no entra (MFA obligatorio)
+OK STAGING NEG visor: sin sesión → 401
+OK STAGING NEG visor no lee /api/v07/respaldo
+OK STAGING NEG visor no lee /api/keepa/status
+OK STAGING NEG visor no lee /api/v06/ai/calls
+OK STAGING NEG visor no lee /api/admin/usuarios
+OK STAGING NEG visor no lee /api/admin/identidad
+OK STAGING NEG visor no escribe en /api/records (POST)
+OK STAGING NEG visor no escribe en /api/v07/respaldo/subir (POST)
+OK STAGING NEG visor no escribe en /api/admin/invitar (POST)
+OK STAGING NEG visor no escribe en /api/accounts (POST)
+OK STAGING NEG visor sin CSRF tampoco
+OK STAGING conectores: ninguno CONECTADO ni habilitado con AMAZON_PRO_CONNECTORS sin definir
+OK STAGING descarga de respaldo por API (admin): 200 y cabecera SHA-256
+OK STAGING restauración por API: BLOQUEADA en staging (403)
+OK STAGING escritura comercial del admin bloqueada en staging (403)
+OK VIEWERPROD el modo efectivo es el esperado (cabecera X-Env ausente)
+OK VIEWERPROD el administrador entra con contraseña + TOTP
+OK VIEWERPROD alta completa con TOTP en este modo
+OK VIEWERPROD el titular entra
+OK VIEWERPROD lectura ejecutiva del viewer: 200 (lista cerrada)
+OK VIEWERPROD el viewer nunca administra
+OK VIEWERPROD NEG visor sin segundo factor no entra (MFA obligatorio)
+OK VIEWERPROD NEG visor: sin sesión → 401
+OK VIEWERPROD NEG visor no lee /api/v07/respaldo
+OK VIEWERPROD NEG visor no lee /api/keepa/status
+OK VIEWERPROD NEG visor no lee /api/v06/ai/calls
+OK VIEWERPROD NEG visor no lee /api/admin/usuarios
+OK VIEWERPROD NEG visor no lee /api/admin/identidad
+OK VIEWERPROD NEG visor no escribe en /api/records (POST)
+OK VIEWERPROD NEG visor no escribe en /api/v07/respaldo/subir (POST)
+OK VIEWERPROD NEG visor no escribe en /api/admin/invitar (POST)
+OK VIEWERPROD NEG visor no escribe en /api/accounts (POST)
+OK VIEWERPROD NEG visor sin CSRF tampoco
+OK VIEWERPROD conectores: ninguno CONECTADO ni habilitado con AMAZON_PRO_CONNECTORS sin definir
+OK VIEWERPROD descarga de respaldo por API (admin): 200 y cabecera SHA-256
+OK VIEWERPROD restauración por API: alcanzable (400 por contenido inválido, no 403)
+OK C1 metadatos 'MFA activo sin STAGING' → modo efectivo producción-like, MFA obligatorio, conectores bloqueados
+OK C2 en ese modo el visor recibe 403 y la restauración por API es viable (avisado)
+OK C3 con STAGING=1 la restauración por API NO es viable (POST bloqueado)
+OK C4 ONBOARDING sin clave maestra → aviso de fail-closed
+OK C5 la herramienta RECHAZA valores de variables secretas y no los imprime
+## onboarding_013 [PASS]
+OK 1.1 canje: estado en_curso y ventana de alta de 30 min
+OK 1.2 abandono (no confirmado): sigue «canjeada» (en_curso, interrumpida), NO vuelve a pendiente ni a expirada
+OK 1.3 sin secretos reutilizables tras el abandono (sesión, hash, semilla)
+OK 1.4 la sesión de alta abandonada ya no sirve
+OK 2.0 el enlace solo (sin credencial del dispositivo) NO reanuda: pide reemisión
+OK 2.1 enlace + credencial privada del dispositivo reanuda: sesión nueva y resumed=True
+OK 2.1b el servidor no guarda la credencial en claro
+OK 2.2 reanudar NO re-muestra el QR ni la semilla (falta fijar la contraseña)
+OK 2.3 la semilla nueva es distinta de la anterior (no se reutiliza material)
+OK 2.4 el contador de intentos de contraseña se conserva (abandonar no regala intentos)
+OK 3.1 mismo dispositivo recarga (2 pestañas): la sesión de la primera queda invalidada
+OK 3.2 solo la última sesión puede terminar el alta
+OK 4.1 enlace ya activado: no se puede canjear, mensaje claro
+OK 5.1 invitación caducada con alta en curso: «expirada» y sin secretos
+OK 5.2 canjear una invitación caducada: motivo claro
+OK 6.1 revocada: confirm falla y no hay usuario
+OK 6.2 enlace revocado: motivo claro, no reanuda
+OK 6.3 revocación concurrente con confirmación (15 rondas): o activa o revocada, nunca ambas ni ninguna
+OK 7.1 reemitir cierra la anterior y crea una NUEVA con token distinto
+OK 7.2 la nueva conserva rol y cuentas
+OK 7.3 no se reemite una invitación ya activada ni inexistente
+OK 7.4 reemitir una caducada crea una vigente
+OK 7b.1 TTL absoluto: set_password/reanudar nunca extienden la sesión de alta más allá de expires_at de la invitación
+OK 7b.2 pasada la caducidad absoluta: expirada, sin secretos, la credencial ni reanuda ni confirma
+OK 7b.3 reemisión concurrente (4 hilos): exactamente UNA invitación activa
+OK 7b.4 reissue/revoke/confirm concurrentes: nunca usuario activo con invitación abierta, y como mucho una invitación abierta
+OK 7b.5 migración: la columna se añade y una invitación 012 expirada no se resucita
+OK 8.1 la auditoría registra resume/reissue y no contiene tokens, contraseñas ni semillas
+## perimetro_cloud [PASS]
+OK la única operación SP-API en cloud es catalog_item
+OK lista de ASIN '' rechaza todas las consultas
+OK lista de ASIN ' ' rechaza todas las consultas
+OK lista de ASIN ',' rechaza todas las consultas
+OK lista de ASIN ' , ,' rechaza todas las consultas
+OK ASIN ausente / no listado / minúsculas / con espacios / lista / inyección de ruta: rechazados
+OK cualquier otra operación SP-API rechazada aunque el ASIN esté autorizado
+OK el servidor fija Amazon España (A1RKKUPIHCS9HS) y solo 'summaries', ignorando lo que envíe el cliente ('catalog_item', {'asin': 'B000TEST02', 'marketplaceIds': 'A1RKKUPIHCS9HS', 'includedData': 'summa
+OK run_test('sp-api') en cloud no hace ninguna consulta
+OK sin sesión, fuera de salud/estático solo responde /api/me (devuelve {user:null}); ningún dato [('GET', '/api/me', 200, b'{"user": null}')]
+OK /healthz devuelve únicamente {ok:true}
+OK /api/status sin sesión: 401 y sin nombres de variables de entorno ni estado de conectores 401 {}
+OK Host ajeno rechazado
+OK HTTP sin TLS rechazado
+OK contraseña correcta SIN código TOTP: rechazado
+OK login con contraseña + TOTP: 200, cookie Secure/HttpOnly/SameSite=Strict
+OK /api/status con sesión de administrador: 200
+OK POST autenticado sin CSRF rechazado 403
+OK /api/amazon/ops en cloud solo anuncia catalog_item ['catalog_item']
+OK lectura SP-API con conector no habilitado: denegada 403
+OK con conector habilitado y lista vacía: catálogo cerrado (sin llamada externa) 403 b'{"error": "operaci\xc3\xb3n no permitida (solo lectura)"}'
+OK logout invalida la sesión
+## plantilla_frankfurt [PASS]
+OK región Frankfurt
+OK autoDeploy desactivado (despliegue controlado)
+OK rama y commit son marcadores sin rellenar (no apunta a ninguna rama existente)
+OK el nombre no reutiliza el de los servicios de Oregón
+OK AMAZON_PRO_PUBLIC_HOST sin valor (sync: false)
+OK AMAZON_PRO_MFA_CONFIG sin valor (sync: false)
+OK AMAZON_PRO_ADMIN_PASSWORD sin valor (sync: false)
+OK AMAZON_PRO_PASSWORD_SERGIO sin valor (sync: false)
+OK conectores vacíos (Ads/SP-API/Keepa sin red)
+OK IA y Keepa desactivadas
+OK SP-API y Ads live desactivados
+OK lista de ASIN vacía
+OK copias en el disco persistente
+OK las únicas variables con valor son no secretas
+OK no hay secretos conocidos (TOTP Base32 de 32, claves sk-/AKIA, PEM, contraseñas)
+OK plantilla sin PUBLIC_HOST ni MFA: el arranque se rechaza
+OK con host válido y MFA con factor admin, el arranque es admisible
+OK render.yaml no menciona Frankfurt (los servicios vigentes no se han modificado de región)
+OK render.staging.yaml no menciona Frankfurt (los servicios vigentes no se han modificado de región)
+OK el contenedor arranca por el entrypoint real (`python server.py`) sin ENTRYPOINT alternativo
+OK ni la plantilla ni los blueprints vigentes redefinen el comando de arranque
+OK plantilla sin rellenar: el procedimiento la rechaza (marcadores)
+OK plantilla rellenada + cabeza de rama = SHA aprobado: sin problemas
+OK la rama avanzó tras la aprobación (cabeza ≠ SHA): RECHAZADO (la plantilla no fija el commit)
+OK rama de la plantilla distinta de la aprobada: rechazado
+OK SHA abreviado: rechazado
+OK secreto con valor incorporado: rechazado
+OK IA habilitada: rechazada (valor efectivo)
+OK tipo distinto (0 entero en vez de texto "0"): rechazado
+OK conector habilitado: rechazado
+OK región distinta de Frankfurt: rechazada
+OK autoDeploy activado: rechazado
+OK comando de arranque alternativo: rechazado
+OK clave de servicio duplicada: rechazada (no gana la última)
+OK variable de entorno duplicada y contradictoria: rechazada
+OK variable no autorizada: rechazada
+OK servicio adicional no autorizado: rechazado
+OK sección adicional (bases de datos): rechazada
+OK ancla/alias/etiqueta/fusión/colección en línea: rechazados
+OK valor ambiguo YAML (yes/no/on/off): rechazado
+OK documentos múltiples: rechazados
+OK secreto escondido en comentario o valor: rechazado
+OK lectura de la cabeza de rama antigua (>300 s): rechazada
+OK lectura sin hora/zona: rechazada
+OK lectura con fecha futura: rechazada
+OK después: SHA desplegado = aprobado → OK
+OK después: SHA desplegado distinto → incidente
+OK después: SHA abreviado → rechazado
+## pro015_barrido_rutas [PASS]
+OK sesiones sintéticas viewer, aprobador y admin obtenidas con contraseña + TOTP
+OK el barrido encuentra las rutas del servidor (≥ 80)
+OK sin sesión: ninguna ruta /api fuera de la lista pública responde 2xx (100 rutas × GET/POST/PUT)
+OK viewer: ningún POST/PUT devuelve 2xx
+OK ninguna respuesta (sin sesión, viewer, aprobador) contiene hashes/semillas/secretos
+OK el servidor responde a todo sin caerse ni colgarse
+OK ninguna petición hostil vacía provoca 5xx (errores no controlados)
+OK PRO-015-F1 (corregido): el aprobador ya no ve expedientes de otras cuentas en el catálogo, el admin sí (sin regresión)
+OK aislamiento: el aprobador no obtiene 2xx con datos de una cuenta ajena en ninguna ruta
+## pro016_spapi_lectura [PASS]
+OK A0 el servidor se evalúa en modo CLOUD y fuera de STAGING (rama de activación real)
+OK A1 solo getCatalogItem de un ASIN de 10 caracteres está permitido en el transporte
+OK A2 resto de rutas SP-API (pedidos, inventario, finanzas, informes, feeds, listings, notificaciones, participaciones…) DENEGADAS en cloud
+OK A3 ningún método de escritura hacia SP-API (POST/PUT/PATCH/DELETE) está permitido
+OK A4 Ads cerrado en cloud en el transporte (cualquier ruta)
+OK A5 hosts SP-API no-UE o ajenos denegados
+OK A6 HTTP sin TLS rechazado antes de salir
+OK B1 sin doble activación (CONNECTORS+LIVE) NO sale ninguna petición
+OK B2 con solo CONNECTORS (sin LIVE_SPAPI) tampoco
+OK B3 con solo LIVE_SPAPI (sin CONNECTORS) tampoco
+OK B4 allowlist de ASIN VACÍA ⇒ deny-by-default (nada sale)
+OK B5 ASIN fuera de la allowlist ⇒ Blocked, sin petición
+OK B5b ASIN con separadores/ruido no se cuela
+OK B6 operación orders fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación inventory fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación finance_events fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación finance_groups fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación finance_transactions fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación reports_list fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación report_document fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación report_download fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación catalog_search fuera del alcance cloud ⇒ Blocked sin petición
+OK B6 operación participations fuera del alcance cloud ⇒ Blocked sin petición
+OK B7 ASIN autorizado ⇒ UNA petición GET ficticia al host UE y a getCatalogItem
+OK B8 el cliente NO puede elegir mercado ni datos: marketplace forzado a España y includedData=summaries
+OK B9 el mercado forzado es Amazon España (A1RKKUPIHCS9HS)
+OK B10 una sola operación expuesta en cloud: catalog_item
+OK B11 ningún intento tocó la red real
+OK C1 Ads no figura entre conectores habilitados en cloud aunque se configure por error
+OK C2 amazon_leer('ads') ⇒ Blocked
+OK C3 la prueba de conexión de SP-API y Ads en cloud no hace red ('SIN_PRUEBA')
+OK C4 Keepa no se activa por este plan (servicio fuera de alcance: no figura en SP-API ni se llama)
+OK D1 run_test devuelve códigos fijos (nunca texto de excepción)
+OK D2 la respuesta de lectura no contiene credenciales ni access_token
+OK D3 el estado público de conectores no expone valores de credenciales
+## pro016_validacion_remota [PASS]
+OK A1 servidor real (staging sintético): sin ningún FAIL
+OK A2 salud, cabeceras, denegación sin sesión, sin secretos y separación de entorno = PASS
+OK A3 TLS sobre http local = NO PROBADO (no se declara PASS)
+OK A4 lo que exige proveedor/sesión/persona queda NO PROBADO (SHA, restauración, custodia, incidentes, acceso autenticado, dispositivo real)
+OK A5 el servidor staging verificado como «producción» FALLA la separación de entorno
+OK B1 servidor hostil: FALLAN salud, cabeceras, banner, denegación, secretos y separación de entorno
+OK B2 servidor caído: NO PROBADO, nunca PASS
+OK C1 certificado autofirmado/no verificable ⇒ FAIL (verificación de cadena siempre activa)
+OK C2 TLS sobre http ⇒ NO PROBADO y host inexistente ⇒ NO PROBADO
+## pro017_coworkers [PASS]
+OK A1 los 7 coworkers coinciden en NAMES, DEPS, ORDER y RUN
+OK A2 ORDER es un orden topológico: toda dependencia va ANTES (grafo acíclico)
+OK A3 contrato de salida de cada coworker (claves fijas) y estados válidos
+OK A4 ningún coworker usa IA ni datos externos (deterministas)
+OK A5 con el expediente sintético completo todos terminan ok y con verificación cruzada correcta
+OK A6 ejecución repetida ⇒ resultados idénticos (determinismo)
+OK B1 DIFERENCIA DOCUMENTADA: sin pizarra, solo cambian los coworkers con dependencias (precios, creatividad, ppc); los independientes son idénticos
+OK B2 sin pizarra, ppc se abstiene (datos_insuficientes) en vez de inventar
+OK B3 los coworkers sin dependencias dan lo mismo aislados que en el flujo nativo
+OK C1 pedir ppc arrastra sus dependencias en orden: mercado, seo, precios antes de ppc
+OK C2 pregunta sin palabras clave ⇒ plan completo de los 7
+OK C3 coworker explícito inexistente se ignora (lista blanca), sin excepción
+OK C4 el plan nunca repite ni reordena fuera de ORDER
+OK D1 el flujo nativo persiste cada tarea con huella del expediente (trazabilidad) y origen
+OK D2 recuperación/idempotencia: dos ejecuciones iguales ⇒ misma decisión y mismas métricas
+OK D3 el flujo nativo SÍ resuelve las dependencias que la prueba aislada no tenía (ppc ok)
+OK D4 sin IA: respuesta determinista etiquetada SIN_IA, sin llamada
+OK D5 la decisión queda persistida en una consulta con plan y respuesta
+OK D6 ningún coworker aparece «operativo» sobre datos de PRUEBA (solo datos del USUARIO con verificación)
+OK D7 DIFERENCIA DOCUMENTADA (PRO-017-O1): la vista previa (dry_run) NO crea consulta ni llamada de IA, pero SÍ persiste las tareas de los coworkers (no es una vista de solo lectura)
+OK D8 datos insuficientes ⇒ abstención declarada (datos_insuficientes + needs), no cifras inventadas
+OK D9 un coworker que falla devuelve error explícito sin detalles sensibles
+OK E mock: solo lectura (sin escribir/put/guardar)
+OK E mock: modo declarado ∈ {mock, shadow} (nunca live)
+OK E mock: consulta hostil 'None' rechazada
+OK E mock: consulta hostil '[]' rechazada
+OK E mock: consulta hostil 'E1' rechazada
+OK E mock: consulta hostil '{}' rechazada
+OK E mock: consulta hostil "{'expediente': 5}" rechazada
+OK E mock: consulta hostil "{'expediente': 'E1'," rechazada
+OK E mock: consulta hostil "{'expediente': '../." rechazada
+OK E no-disponible: solo lectura (sin escribir/put/guardar)
+OK E no-disponible: modo declarado ∈ {mock, shadow} (nunca live)
+OK E no-disponible: consulta hostil 'None' rechazada
+OK E no-disponible: consulta hostil '[]' rechazada
+OK E no-disponible: consulta hostil 'E1' rechazada
+OK E no-disponible: consulta hostil '{}' rechazada
+OK E no-disponible: consulta hostil "{'expediente': 5}" rechazada
+OK E no-disponible: consulta hostil "{'expediente': 'E1'," rechazada
+OK E no-disponible: consulta hostil "{'expediente': '../." rechazada
+OK E1 la fuente devuelve COPIAS: mutar el resultado no altera el origen
+OK E2 la fuente mock está desactivada por defecto (fail-closed)
+OK E3 el registro rechaza Live (modo live / escritura / no-fuente)
+OK E3 el registro rechaza Escribe (modo live / escritura / no-fuente)
+OK E3 el registro rechaza object (modo live / escritura / no-fuente)
+OK E4 fuente no registrada ⇒ NoDisponible (fail-closed)
+OK F1 sombra: en memoria, sin IA, con revisión humana y huella reproducible
+OK F2 sombra: no escribe nada en el Store (rollback trivial: no hay nada que revertir)
+OK F3 sombra reproduce el flujo nativo (mismas métricas por coworker)
+OK F4 permisos: solo «leer»; pedir escritura se rechaza
+OK F4b permisos () rechazados
+OK F4b permisos ('escribir',) rechazados
+OK F4b permisos ('leer', 'admin') rechazados
+OK F5 fuente/expediente inexistente ⇒ error cerrado (nada/E1)
+OK F5 fuente/expediente inexistente ⇒ error cerrado (m/NOEXISTE)
+OK F6 expediente con PII/secciones ajenas rechazado antes de ejecutar (H)
+OK F6 expediente con PII/secciones ajenas rechazado antes de ejecutar (X)
+OK F7 sombra con datos pobres: abstenciones declaradas
+OK F8 go/no-go: SIN aprobación independiente ⇒ NO-GO siempre
+OK F9 con aprobación y sin divergencias ⇒ GO-CONDICIONADO (sigue sin activarse)
+OK F10 divergencia con lo nativo ⇒ NO-GO
+OK H1 árbitro determinista, sin IA, con prioridad explícita
+OK H2 conflictos R1 (ACOS>equilibrio), R2 (stock) y R3 (cumplimiento) detectados y resueltos por prioridad
+OK H3 R1 limita el ACOS al de equilibrio de precios
+OK H4 coworker dependiente de datos ausentes ⇒ abstención (R4), no arbitraje
+OK H5 sin conflictos con el expediente sano ⇒ nada que arbitrar (sin falsos positivos)
+OK H6 vista previa: no persistida, sin IA, reversión identificada y misma huella que la ruta sombra
+OK H7 vista previa no recibe Store ni escribe (sin parámetros de persistencia ni open/write/sqlite en el módulo)
+OK G1 server.py y el Director nativo NO importan la interfaz de fuentes ni la ruta sombra (no activada)
+## pro018_canales [PASS]
+OK A1 todo el fixture sintético valida contra el contrato
+OK A2 el JSON Schema declara additionalProperties=false y cubre los campos del contrato
+OK A2b los campos de cada fixture son un subconjunto del esquema
+OK A3 33 entradas hostiles rechazadas sin excepción
+OK A4 ACTIVCORE como canal se rechaza (es marca/línea, no canal)
+OK A5 taxonomía = EXACTAMENTE cinco canales (Amazon, Farmacias, Parafarmacias, Web propia, Distribución B2B), sin «Otros»; Amazon ES/FR/DE/IT
+OK B1 alta nueva, reintento idéntico = duplicado, versión menor = obsoleto, versión mayor = actualizado
+OK B1b el reintento no duplica ventas
+OK B2 conciliación pedido→albarán→factura→cobro: UN solo ingreso (la factura) y sin sumar el pago
+OK B2b el cobro se refleja como estado, no como ingreso
+OK B3 la anulación retira el documento original (neto 0, no doble cómputo)
+OK B4 anulación rechazada si no apunta a una clave
+OK C1 canal sin fuente: no_conectado con valores None (no ceros) y aviso
+OK C2 por defecto el canal es Amazon
+OK C3 KPI con coste completo: ventas, coste y contribución con definiciones, estado simulación
+OK C4 coste ausente ⇒ «no determinable»: contribución None (no 0) y estado incompleto
+OK C5 filtro sin coincidencias ⇒ sin_datos (no cero)
+OK C6 canal fuera de taxonomía en el KPI se rechaza
+OK C7 aislamiento por cuenta: con cuentas autorizadas solo suma las propias
+OK C8 filtro de periodo (desde/hasta)
+OK D1 la fuente mock está desactivada por defecto (fail-closed)
+OK D1b sin habilitar explícitamente no se construye
+OK D2 una fuente «real» no se puede registrar (fuera de alcance, NO-GO)
+OK D3 canal desconocido no se registra
+OK D4 el CRM es NoConectada por definición (no sustituye al CRM de Sergio)
+OK D5 aislamiento de modos: la fuente mock nunca se anuncia como real
+OK E1 exportación solo agregados: sin ids de origen/transacción/línea/cadena ni entidad
+OK E2 la exportación no contiene campos con apariencia de PII
+OK E3 export de canal no conectado: filas vacías, sin ceros inventados
+OK E4 coste ausente en una línea ⇒ cogs_cents None en el agregado, con recuento
+OK E5 caso: canal no conectado ⇒ abstención y revisión humana, sin recomendación
+OK E6 caso: pocas líneas ⇒ abstención por datos insuficientes
+OK E7 caso: coste no determinable ⇒ abstención
+OK E8 caso con datos completos: recomendación con traza reproducible y revisión humana
+OK H1 (punto 1) EUR+USD NO se suman: sin filtro de moneda el total es None y hay desglose por moneda
+OK H1b con filtro de moneda solo suma esa moneda
+OK H1c la exportación agrega por moneda (nunca cruza)
+OK H2 (punto 2) el export respeta la cuenta seleccionada (A no mezcla B)
+OK H2b consolidado solo si se pide explícitamente y se etiqueta
+OK H2c sin consolidado y sin cuenta ⇒ no se exporta nada (nunca ignorar el contexto)
+OK H2d el export respeta fechas y filtros
+OK H3 (punto 3) la misma doc_chain_id en cuentas distintas NO colisiona
+OK H3b anulación CRUZADA (otra cuenta) no anula el original y se cuenta como huérfana
+OK H3c facturas PARCIALES de la misma cadena se suman (1000)
+OK H3d pedido de 1000 con factura parcial de 600: ingreso reconocido 600 (el pedido no se suma)
+OK H3e cobros parciales: cobrado=500 por cadena y cuenta, distinto del ingreso (1000)
+OK H3f un cobro de OTRA cuenta no marca como cobrada la factura
+OK H3g KPI distingue pedidos, ingreso reconocido y cobro
+OK H4 (punto 4) misma versión con payload distinto ⇒ CONFLICTO explícito y no se pisa
+OK H4b tipos hostiles (lista/dict/None/número) en canal, división, tipo… ⇒ rechazo limpio, SIN excepción
+OK H4c paridad esquema/validador (jsonschema no instalado: NO PROBADO)
+OK H6 (punto 6) neto−COGS se llama MARGEN BRUTO y declara costes comerciales desconocidos; no hay «contribución»
+OK H6b procedencia, completitud y actualización del dato
+OK H6c con coste faltante: margen bruto None y completitud < 1
+OK H5 (punto 5) la taxonomía se lee de configuración (sin redeploy): canal nuevo aceptado y Amazon por defecto intacto
+OK H5b configuración inválida ⇒ fail-closed a la taxonomía por defecto (no se amplía)
+OK H5c configuración con identificador inválido o sin Amazon ⇒ se descarta entera
+OK F0 sesiones sintéticas
+OK F1 sin sesión: 401/403, nunca 2xx
+OK F2 DESHABILITADO por defecto (sin AMAZON_PRO_CANALES_MOCK): 403 fail-closed
+OK F3 habilitado: taxonomía con estados (Amazon=simulacion, resto no_conectado, CRM no_conectado)
+OK F4 sin parámetro de canal el KPI es de AMAZON y el aprobador de «catalogo-aht» lo ve
+OK F5 canal no conectado por HTTP: no_conectado y None (sin ventas ficticias)
+OK F6 canal fuera de taxonomía ⇒ 400
+OK F7 cuenta no asignada al aprobador ⇒ 403
+OK F8 viewer sin acceso a la cuenta ⇒ 403 (no amplía la ACL)
+OK F9 admin con filtros: Web propia
+OK F10 exportación agregada por HTTP sin ids de origen
+OK F10b export consolidado solo con scope=consolidado y etiquetado; por defecto el ámbito es la cuenta seleccionada
+OK F10c el export respeta los filtros por HTTP (periodo sin datos ⇒ sin filas)
+OK F10d filtro de moneda por HTTP sin datos USD ⇒ sin_datos (no cero)
+OK F11 caso de coworker por HTTP: revisión humana, sin acción automática y con traza
+OK F12 filtro hostil demasiado largo ⇒ 400
+OK F13 sin rutas de escritura: ningún POST/PUT multicanal responde 2xx
+OK F14 contexto del dashboard: canal por defecto Amazon
+OK F15 contexto: canal de la taxonomía aceptado
+OK F16 contexto: canal hostil (taxonomía, tipo, objeto) rechazado sin 500
+OK F17 la respuesta no contiene secretos ni PII
+OK F18 al retirar la habilitación vuelve a 403 (fail-closed)
+OK I1 misma clave de origen en cuentas A/B ⇒ dos registros independientes (sin colisión ni línea perdida)
+OK I1b la anulación de B solo afecta a B (referencia resuelta dentro de su cuenta)
+OK I1c idempotencia por cuenta: reintento idéntico en A = duplicado; otra versión en A = actualizado sin tocar B
+OK I2 filtro de fechas aplicado también a pedidos: pedido de noviembre fuera de diciembre
+OK I2b filtro de SKU aplicado a pedidos; ausente = None (no cero)
+OK I3 pedido + factura anulada ⇒ ingreso reconocido NO cae al pedido (sin ventas)
+OK I3b una factura parcial anulada: queda solo la otra (500)
+OK I4 pago USD de noviembre no cuenta como cobro de factura EUR de diciembre; queda declarado como excluido
+OK I4b pagos parciales en moneda y periodo correctos se suman una sola vez (1000)
+OK I4c cobro posterior al periodo excluido
+OK I5 pago anulado ⇒ no es cobro (0)
+OK J1 IDs de canal antiguos ⇒ «sin_asignar» (no entran en el libro, no se reclasifican ni se suman)
+OK J2 trazabilidad: se conserva id heredado y sugerencia NO aplicada; sin importes ni datos del registro
+OK J3 los tres ids B2B/web antiguos: cero ventas en KPI de «Distribución B2B» y «Web propia» (nada se suma en silencio)
+OK J4 un id desconocido que NO es heredado sigue siendo rechazo (no sin_asignar)
+OK J5 sin doble contabilización: la MISMA transacción de origen en dos canales ⇒ conflicto, no suma doble
+OK J6 ejes independientes: el canal no arrastra división/familia/SKU y la división filtra dentro del canal (1300 → 300)
+OK J7 «Suplementos deportivos» no es canal: rechazado como canal y aceptado como valor de familia/marca no confundido
+## pro019_inventario [PASS]
+OK A1 escenario 550 uds: físico 318 = disp 268 + res 0 + no disp 0 + tránsito 50 (identidad) y sin rechazos de reproducción
+OK A2 identidad físico = disp+res+nodisp+tránsito en CADA fila (también en cortes intermedios)
+OK A3 saldo A FECHA DE CORTE (no suma diaria): el 22/11 hay 80 reservados; el 16/12 las devoluciones están en cuarentena
+OK A3b 22/11: disponible = 255 almacén − 80 reservados + 200 FBA − 14 − 16 vendidos FBA… (calculado)
+OK A4 devolución en cuarentena: 16/12 hay 5 no disponibles (no vuelven a vender sin validación)
+OK A5 tras validar 3 y rechazar 2: 3 vuelven a disponible, 2 salen del físico
+OK A6 almacén y FBA se separan sin duplicar: 148 + 120 disponibles; tránsito 50 aparte
+OK A7 transferencias NO son ventas: el traspaso a FBA y el tránsito no alteran el físico total ni generan diferencias de conciliación
+OK A8 reservas por canal visibles y consumo contra reserva
+OK A9 expedición imposible (stock insuficiente) ⇒ RECHAZADA en la reproducción y el saldo no se vuelve negativo
+OK A10 idempotente por event_id: duplicado exacto ignorado; mismo id con otro contenido ⇒ conflicto sin pisar
+OK A11 ajuste SIN autorizador/motivo rechazado; con ellos aceptado
+OK A12 eventos hostiles (tipo, cantidad, fecha, id, campos extra, PII, traspasos sin ref/destino) rechazados sin excepción
+OK A13 lote caducado a la fecha de corte ⇒ no disponible (y disponible antes de caducar)
+OK A14 desconocido ≠ 0: un artículo sin eventos NO aparece (None en la tarjeta), y el corte anterior a toda actividad no inventa ceros
+OK A15 aislamiento por cuenta: otra cuenta no ve existencias
+OK A16 reservar más de lo libre se rechaza y una expedición no puede usar lo reservado de otro canal
+OK B1 «Todos» = suma del DISPONIBLE de SKU autorizados (268), excluye materias primas; etiqueta exacta; corte visible
+OK B2 un producto del catálogo SIN datos es DESCONOCIDO (declarado), no 0
+OK B3 con producto seleccionado = su saldo disponible
+OK B4 una materia prima no cuenta como unidad de producto en la tarjeta
+OK B5 sin datos de inventario conectados ⇒ «desconocido», no 0
+OK B6 corte anterior a las compras no suma saldos de otros días (balance, no acumulado de saldos)
+OK C1 demanda diaria = 110 uds/30 d (todos los canales, sin duplicar) y plazo total 30+10+5+3 = 48 d
+OK C2 punto de pedido = demanda×plazo + seguridad(7 d)
+OK C3 fecha de agotamiento y últimas fechas de fabricación/compra coherentes con los plazos (18 d y 48 d antes)
+OK C4 stock 268 > punto de pedido ⇒ sin alertas ni recomendaciones; nunca acción automática
+OK C5 disponible ≤ punto de pedido ⇒ alerta ANTICIPADA con fechas de falta y límite, recomendación explicable (fórmula y cantidad) y revisión humana
+OK C6 materia prima con lead time de 30 días: necesidad con merma BOM versionada; con stock suficiente ⇒ «cubierta» y SIN alerta de compra
+OK C7 materia prima SIN datos de inventario ⇒ desconocido ≠ cubierto: alerta de compra y, con la última fecha de compra ya pasada, alerta CRÍTICA
+OK C8 una orden de fabricación abierta (simulada) reduce/anula la recomendación (no se piden duplicados)
+OK C9 datos insuficientes de demanda ⇒ NO DETERMINABLE (no se inventa)
+OK C10 plazos incompletos ⇒ no determinable
+OK C11 catálogo dinámico: un SKU nuevo sin eventos sale «no_determinable (sin datos)» y no rompe el resto; nada cableado
+OK C13 demanda SIN doble cómputo: ventas duplicadas, pedido+factura de la misma cadena y cobros no inflan la demanda
+OK C13b una factura anulada/devuelta deja de ser demanda (110 → 92 uds)
+OK C14 alerta de CADUCIDAD: lote que caduca antes del agotamiento previsto (con su fecha límite)
+OK C16 datos insuficientes ⇒ alerta informativa «sin datos» con fechas None (no se inventan)
+OK C12 ningún plan crea pedidos: accion_automatica False en todas las filas
+OK D1 conciliación ventas↔expediciones lista la diferencia (5 uds en farmacias) y NO la corrige
+OK E1 CRM mock desactivado por defecto ⇒ PermissionError
+OK E2 canal por ORIGEN COMERCIAL: farmacias 100000 (no por vendedor ni familia) y cobro parcial 60000
+OK E3 Amazon NO llega por el CRM; origen fuera de taxonomía y campos PII rechazados
+OK E4 devolución PARCIAL (soporte sintético): se traduce a anulación + refacturación del resto; idempotente
+OK E4b tras devolver 10 de 40: ventas 75000, 30 uds, margen con coste prorrateado y el COBRO (60000) se conserva bajo el filtro de ubicación
+OK E4c devolución parcial inválida rechazada: sin original, más de lo facturado, importe/unidades incoherentes, «parcial» en otro tipo
+OK E4d devolución «parcial» que cubre todo = anulación total (sin refacturación)
+OK E5 devolución total anula la venta (ventas netas sin datos, no 0 ficticio) y la cadena queda «devuelto»
+OK E6 idempotencia: reenvío idéntico ⇒ duplicado; versión obsoleta ⇒ obsoleto
+OK E7 filtros combinables por región/provincia/vendedor/cliente en canales del CRM
+OK E8 dimensión desconocida NO es comodín: web-propia sin vendedor no coincide con VEN-01
+OK E9 filtros geográficos/comerciales inaplicables a Amazon: se IGNORAN y se declara (sin inventar dimensiones)
+OK E10 estados de cadena: cobro parcial, facturado, pedido abierto
+OK E11 estado de cadena como filtro
+OK E12 ACL: cuenta no autorizada ve «sin_datos», nunca importes
+OK E15 localidad (INE) como filtro y dimensiones disponibles por canal, con el nº de líneas SIN dato (desconocido explícito)
+OK E16 filtro incompleto declarado: líneas sin la dimensión pedida quedan fuera y se cuentan (no cero ficticio)
+OK E17 periodo + ubicación combinados (from/to de PRO-018)
+OK E13 el esquema JSON del CRM existe, es estricto y lista exactamente los 4 orígenes del CRM
+OK E14 las ventas por canal del escenario CRM+Amazon coinciden con las expediciones del ledger (conciliación vacía)
+OK F0 sesiones sintéticas
+OK F1 sin sesión ⇒ 401/403
+OK F2 DESHABILITADO por defecto (sin AMAZON_PRO_INVENTARIO_MOCK) ⇒ 403 fail-closed
+OK F3 habilitado: tarjeta «Unidades en inventario» = 268, con corte, SIMULACIÓN y solo lectura
+OK F4 con producto: su saldo (268)
+OK F5 producto sin ledger ⇒ desconocido (None), no 0
+OK F6 fecha de corte configurable (balance a fecha)
+OK F7 corte inválido ⇒ 400
+OK F8 cuenta no asignada ⇒ 403
+OK F9 viewer sin acceso a la cuenta ⇒ 403
+OK F10 detalle bajo demanda por lote/ubicación (ALM-GU, FBA-ES, TRANSITO) y solo lectura
+OK F10b filtro por ubicación
+OK F11 plan por HTTP: sin acción automática; fechas y plazos
+OK F12 CRM por HTTP con filtros combinables
+OK F13 filtro geográfico en Amazon ⇒ ignorado y declarado
+OK F13a dimensiones por canal para los selectores (solo valores existentes, refs opacas)
+OK F13b Amazon no tiene dimensiones CRM (400)
+OK F13c filtros de ubicación + periodo por HTTP
+OK F14 canal fuera de taxonomía, filtro largo o con caracteres no permitidos ⇒ 400
+OK F15 estados de cadena por HTTP: solo recuentos, sin ids de origen ni PII
+OK F16 sin rutas de escritura: ningún POST/PUT 2xx
+OK F17 la respuesta no contiene secretos ni PII
+OK F18 el multicanal PRO-018 sigue deshabilitado por su propia bandera (independencia de banderas)
+OK F19 al apagar la bandera vuelve el 403 (feature flag apagado por defecto)
+## pro020_persistencia [PASS]
+OK A1 migraciones 1 y 2 aplicadas sobre una BD previa real, con copia previa verificada
+OK A2 TODAS las tablas preexistentes intactas (misma huella de filas y mismas columnas) y solo se añaden tablas nuevas
+OK A3 reaplicar es no-op (idempotente)
+OK A4 una migración ya aplicada cuyo contenido cambia se RECHAZA
+OK A5 REVERSIÓN por restauración comprobada: la BD restaurada es idéntica a la previa y no tiene tablas 020
+OK A6 una sentencia NO aditiva (DROP) se rechaza antes de empezar y no deja rastro
+OK A7 interrupción en la migración 2: ROLLBACK atómico (sin tablas a medias), la 1 queda registrada
+OK A8 tras corregir, la migración 2 se aplica sobre el estado parcial
+OK A9 si una migración alterase una tabla preexistente ⇒ ROLLBACK completo
+OK A10 copia CIFRADA (claves de ensayo) → restauración: el ledger, el saldo y la cadena de hash reaparecen idénticos
+OK A11 el archivo cifrado con SHA distinto se rechaza
+OK B1 expedición imposible ⇒ RECHAZADA (no stock negativo) y va a la cola de conflictos
+OK B2 idempotencia persistente: duplicado exacto ⇒ duplicado; mismo id con otro contenido ⇒ conflicto sin pisar
+OK B3 el ledger es de SOLO AÑADIR: UPDATE y DELETE abortan (triggers)
+OK B4 cadena de hash íntegra; si se manipula el fichero (fuera de la app) se DETECTA
+OK B5 saldo a fecha de corte REPRODUCIBLE: coincide con el escenario en memoria de PRO-019 (318 = 268 + 50 en tránsito)
+OK B6 REINICIO (nueva instancia/conexión): mismo saldo, mismos cortes intermedios y cadena íntegra
+OK B7 REPLAY/reingesta de eventos ya existentes no duplica ni pierde movimientos
+OK B8 dato ausente ≠ 0: un artículo sin eventos no aparece y la tarjeta es «desconocido»
+OK B9 aislamiento por cuenta: otra cuenta no ve existencias del ledger
+OK B10 un evento (ajuste −5 con fecha anterior) que invalidaría la expedición posterior se rechaza
+OK B11 CONCURRENCIA (12 hilos expiden 10 de 50): exactamente 5 aceptadas, saldo 0, nunca negativo, sin rechazos de reproducción
+OK B12 CONCURRENCIA: el MISMO evento entregado 10 veces a la vez entra una sola vez
+OK B13 CONCURRENCIA en reservas (6×7 sobre 20): solo 2 caben; reservado 14, disponible 6, sin sobre-reserva
+OK B14 reserva CON VENCIMIENTO: reservada hasta la fecha y libre después (no se pierden unidades)
+OK B15 «reserve_until» solo en reservas y con fecha válida
+OK B16 sin PII ni campos extra: eventos hostiles rechazados y a la cola, el ledger no cambia
+OK C1 catálogo dinámico VERSIONADO: la v2 sustituye a la v1 sin borrarla y la BOM lleva versión
+OK C2 el catálogo es de solo añadir (UPDATE/DELETE abortan)
+OK C3 parámetros inválidos (tipo, negativos, BOM en materia prima, mes/día inexistente, id) rechazados
+OK C4 plan desde la BD persistente: plazos 30+10+5+3 = 48, alerta por INSUMO (compra_mp) y materia prima «comprar»
+OK C5 sin autorización de compra ni pedido: recomendación con revisión humana
+OK C6 un artículo del catálogo sin plazos NO inventa recomendación: «no determinable»
+OK C7 MOQ y múltiplo configurables: la cantidad se ajusta y se explica
+OK C8 estacionalidad configurada y completa ⇒ se aplica y sube el punto de pedido; incompleta ⇒ NO se aplica (no se fabrica un pronóstico)
+OK C9 calendario laboral: fabricación y control en días hábiles alargan el plazo natural (y se explica)
+OK C10 sin configuración opcional el plan es el mismo de PRO-019 (compatibilidad)
+OK D1 DESHABILITADA por defecto: sin bandera ⇒ PermissionError (fail-closed) y el ledger sigue vacío
+OK D2 fuente no registrada ⇒ denegada
+OK D3 registrada pero NO autorizada (enabled=0) ⇒ denegada
+OK D4 la fuente de otra cuenta o de otro tipo ⇒ denegada
+OK D5 autorizada: ingiere y avanza el cursor DURADERO
+OK D6 el cursor persiste y una fuente que vuelve a empezar desde 0 tras el cursor no duplica (nueva página vacía)
+OK D7 DOBLE ENTREGA del mismo lote (cursor perdido): reentrega=True, no-op, sin duplicados
+OK D8 CAÍDA a mitad de página: ROLLBACK total (ni eventos ni cursor ni lote), BD consistente
+OK D9 RECUPERACIÓN: el reintento aplica la página completa una sola vez
+OK D10 IMPORTACIÓN INCREMENTAL (páginas de 2-3) ≡ importación completa: mismo saldo y mismas ventas
+OK D11 rechazo de IDENTIDAD (otra cuenta) y de CANAL no autorizado: nada se ingiere y quedan en la cola
+OK D12 EVENTO FUERA DE ORDEN: la devolución parcial sin original espera en la cola y se reprocesa sola al llegar la factura
+OK D13 NO HAY DOBLE VENTA: pedido+albarán+factura de una cadena cuentan una vez (versión 2 = 12 uds, más 5 de otra factura), una factura anulada deja de contar
+OK D14 versión obsoleta ignorada; misma versión con OTRO contenido ⇒ conflicto (no se pisa) y queda en la cola
+OK D15 discrepancia de stock: la fuente declara FBA-ES 20 y el ledger (alerta) también ⇒ sin discrepancia; con 120 declarados ⇒ conflicto
+OK D16 discrepancia declarada ≠ ledger ⇒ cola de conflictos; resolverla solo MARCA la decisión humana (el ledger no cambia)
+OK D17 resolver sin responsable ni motivo ⇒ error
+OK D18 límites de payload: página > 1000 elementos o elemento > 4 KB ⇒ rechazo
+OK D19 conciliación: devolución neta de la venta (web-propia 20 = 25 − 5), pedido B2 pendiente de expedición listado y NO corregido
+OK D20 estado/frescura por fuente: mocks «al día», CRM real y SP-API inventario declarados NO CONECTADOS
+OK D21 una fuente sin actualizar 48 h aparece DESFASADA
+OK E1 550 unidades FABRICADAS (OF-001, referencia de origen persistida): 318 = 268 + 50 en tránsito; materia prima 342 tras consumo de 58
+OK E2 movimientos en varios canales y FBA: reservas por canal, expedición contra reserva, traspaso almacén→FBA y 50 en tránsito
+OK E3 RETORNO PARCIAL: 5 uds devueltas de la factura W1 ⇒ web-propia queda en 20 uds y 14.500 céntimos menos; 5 uds en cuarentena→3 vuelven, 2 salen
+OK E4 REINICIO + REINGESTA DUPLICADA de las 3 fuentes: nada nuevo, mismo saldo, mismos conflictos
+OK E5 ALERTA POR INSUMO con lead time 30 días: materia prima 12 u disponibles < necesidad ⇒ «comprar», plazo de compra 30 d y fecha límite explicada; sin acción automática
+OK F1 flags apagadas (por defecto) ⇒ 403
+OK F2 persistencia activa: la tarjeta lee del ledger PERSISTENTE (268), con frescura/estado de fuente y fuentes no conectadas explícitas
+OK F3 /api/v20 fuentes, conflictos y conciliación: solo lectura, sin payloads ni ids de origen
+OK F4 el plan sale del catálogo persistente y no ejecuta acciones
+OK F5 aislamiento: otra cuenta no ve el ledger (tarjeta «desconocido», nunca 0)
+OK F6 el servidor HTTP NUNCA escribe: POST/PUT/DELETE y rutas de ingesta ⇒ ≥400
+OK F7 leer no modifica el ledger
+OK F8 BD sin migrar ⇒ 503 (no inventa datos)
+OK F9 al apagar la bandera vuelve el 403
+OK F10 sin sesión ⇒ 401/403
+OK G1 la herramienta de ingesta está DESHABILITADA sin bandera y exige responsable autorizador; con ambos carga el escenario y la cadena queda íntegra
+## pro021_integral [PASS]
+OK M1 MERCADO sin competidores ⇒ datos_insuficientes, declara qué falta y no inventa cifras
+OK M2 MERCADO con datos aportados ⇒ ok, verificaciones cruzadas correctas, sin IA ni red
+OK P1 PRECIOS ok con margen/contribución y verificaciones cruzadas
+OK P2 PRECIOS: un coste SIN evidencia documental se declara (hueco) y no se da por válido en silencio; con evidencia no aparece
+OK S1 SEO ok (keywords con fuente y fecha, sin estimar volúmenes)
+OK S2 CREATIVIDAD/claims: un claim SIN evidencia se marca como riesgo y el expediente NO queda «listo para publicar»
+OK S3 el Director bloquea la publicación de creatividad y PPC hasta cumplir (revisión humana)
+OK C1 PPC ok: ACoS objetivo vs equilibrio, CPC máximo y TACoS = gasto/ventas totales (300/1500 = 20 %) con verificación cruzada
+OK C2 PPC sin ventas totales ⇒ no inventa TACoS y lo pide
+OK C3 PPC solo propone: no hay acciones de escritura y el presupuesto del expediente queda intacto
+OK R1 REPUTACIÓN sin valoración propia ⇒ lo pide; no fabrica reseñas ni valoraciones
+OK R2 el registro sanitizado no contiene PII (correos, teléfonos, NIF) ni secretos
+OK I1 INVENTARIO usa el ledger persistido (68 disponibles, plazo total 48 d) y declara hueco de stock
+OK I2 alerta de materia prima con plazo de compra de 30 días (luteolina) y fecha límite
+OK I3 re-ingesta duplicada del mismo escenario ⇒ sin eventos nuevos (sin duplicados)
+OK I4 conciliación multicanal (ventas CRM+Amazon ↔ expediciones): sin doble venta; devolución parcial neta
+OK I5 identidad de inventario: físico = disponible + reservado + no disponible + en tránsito (sin duplicar entre canales)
+OK I6 PEDIDO SUGERIDO explicable (fórmula en la explicación), con aprobación humana requerida y SIN acción automática
+OK D1 DIRECTOR resuelve recomendaciones contradictorias: R2 (inventario > ppc: no escalar inversión) y R3 (cumplimiento > creatividad/ppc)
+OK D2 prioridades explícitas respetadas: el que prevalece siempre tiene prioridad mayor que el que cede
+OK D3 Director determinista y sin IA: dos ejecuciones ⇒ mismo arbitraje y mismo expediente
+OK D4 los 7 coworkers se ejecutan como tareas programadas N1 y terminan COMPLETADA
+OK D5 ESCALADO/PERMISOS: el pedido sugerido (N3) queda en ESPERA_APROBACION con decisión pendiente y NO se ejecuta
+OK D6 con aprobación humana nominal el pedido se REGISTRA (pedido_real=False: ningún pedido real) y queda trazado en auditoría
+OK X1 AISLAMIENTO tenant: el ledger de A no contiene eventos de B y viceversa; los resultados difieren (68 vs 268 disponibles)
+OK X2 AISLAMIENTO canal/tenant: una fuente autorizada para A no puede ingerir en B (denegado)
+OK X3 ENTRADAS INCOMPLETAS: inventario se abstiene, el resto sigue y el Director no arbitra con datos ausentes
+OK X4 ERROR INTERNO aislado: un coworker con entrada corrupta devuelve error_interno sin detener a los demás ni filtrar detalle
+OK X5 REINTENTOS: fallo transitorio ⇒ PENDIENTE con backoff y a la segunda COMPLETADA (sin duplicar la tarea)
+OK X6 PERSISTENCIA tras reinicio: misma secuencia, mismo expediente derivado y mismos resultados de coworkers/Director
+OK X7 REINICIO de la cola: una tarea EN_CURSO interrumpida vuelve a PENDIENTE (se reintenta) y no se pierde
+OK X8 ROLLBACK de transacción: una expedición que dejaría stock negativo se RECHAZA y el ledger no cambia (sin escritura parcial)
+OK X9 ROLLBACK por restauración: la copia (sqlite backup) reproduce el mismo saldo, la misma cadena y el mismo expediente derivado
+OK X10 SIMULACIÓN vs REAL: toda salida declara simulacion=True y externo=False; ningún coworker usó red ni IA
+## rbac_mfa_matriz [PASS]
+OK MFA ausente: NADIE obtiene sesión (ni con contraseña correcta, ni con TOTP)
+OK MFA vacío '{}': NADIE obtiene sesión (ni con contraseña correcta, ni con TOTP)
+OK MFA cadena vacía: NADIE obtiene sesión (ni con contraseña correcta, ni con TOTP)
+OK MFA JSON inválido: el arranque falla cerrado (ValueError)
+OK MFA no es objeto: el arranque falla cerrado (ValueError)
+OK MFA base32 inválido: el arranque falla cerrado (ValueError)
+OK MFA secreto corto: el arranque falla cerrado (ValueError)
+OK MFA usuario inválido: el arranque falla cerrado (ValueError)
+OK MFA correcto: TOTP erróneo rechazado
+OK MFA correcto: contraseña errónea rechazada aun con TOTP válido
+OK MFA correcto: los tres perfiles acceden con contraseña + TOTP
+OK GET /api/status [sin sesión] → 401
+OK GET /api/status [viewer] → 403
+OK GET /api/status [approver] → 403
+OK GET /api/status [admin] → 200
+OK GET /api/amazon/ops [sin sesión] → 401
+OK GET /api/amazon/ops [viewer] → 403
+OK GET /api/amazon/ops [approver] → 200
+OK GET /api/amazon/ops [admin] → 200
+OK GET /api/amazon/read?catalog_item [sin sesión] → 401
+OK GET /api/amazon/read?catalog_item [viewer] → 403
+OK GET /api/amazon/read?catalog_item [approver] → 403
+OK GET /api/amazon/read?catalog_item [admin] → 403
+OK GET /api/amazon/read?profiles [sin sesión] → 401
+OK GET /api/amazon/read?profiles [viewer] → 403
+OK GET /api/amazon/read?profiles [approver] → 403
+OK GET /api/amazon/read?profiles [admin] → 403
+OK GET /api/security/alerts [sin sesión] → 401
+OK GET /api/security/alerts [viewer] → 403
+OK GET /api/security/alerts [approver] → 403
+OK GET /api/security/alerts [admin] → 200
+OK GET /api/security/channel-failures [sin sesión] → 401
+OK GET /api/security/channel-failures [viewer] → 403
+OK GET /api/security/channel-failures [approver] → 403
+OK GET /api/security/channel-failures [admin] → 200
+OK GET /api/audit [sin sesión] → 401
+OK GET /api/audit [viewer] → 403
+OK GET /api/audit [admin] → 200
+OK POST /api/connectors/test [sin sesión] → 401
+OK POST /api/connectors/test [viewer] → 403
+OK POST /api/connectors/test [approver] → 403
+OK POST /api/connectors/test [admin] → 403
+OK POST /api/connectors/test [sin sesión] → 401
+OK POST /api/connectors/test [viewer] → 403
+OK POST /api/connectors/test [approver] → 403
+OK POST /api/connectors/test [admin] → 404
+OK POST /api/records [sin sesión] → 401
+OK POST /api/records [viewer] → 403
+OK POST /api/connectors/test del administrador SIN CSRF rechazado
+OK POST /api/logout sin CSRF rechazado para cada perfil
+OK sesión EXPIRADA (aprobador): /api/amazon/ops → 401
+OK sesión EXPIRADA: POST sensible → 401
+OK sesión REVOCADA (administrador): /api/status → 401
+OK sesión REVOCADA: /api/security/alerts → 401
+OK sesión REVOCADA: POST /api/connectors/test → 401
+OK enabled_connectors() en cloud excluye ads aunque figure
+OK amazon_leer('ads', 'profiles') en cloud: Blocked, sin conector ni red
+OK amazon_leer('ads', 'campaigns') en cloud: Blocked, sin conector ni red
+OK amazon_leer('ads', 'participations') en cloud: Blocked, sin conector ni red
+OK run_test('ads') en cloud: SIN_PRUEBA y sin red
+OK transporte cloud bloquea /v2/profiles
+OK transporte cloud bloquea /orders/v0/orders
+OK transporte cloud bloquea /sellers/v1/marketplaceParticipati
+OK transporte cloud bloquea /catalog/2022-04-01/items?identifi
+OK transporte cloud SÍ permite la ruta getCatalogItem de un ASIN
+OK comportamiento local intacto: ads sigue habilitable fuera de cloud
+OK local: el transporte Ads sigue autorizado por la lista blanca de solo lectura (sin llamada real)
+## respaldo_remoto_cierre [PASS]
+OK preparación: el respaldo del servidor trae las 600 marcas de sesión (600)
+OK descarga normal: el vigilante (bucle de lectura de destino y TMPDIR) NO llega a ver ninguna marca de sesión en disco (ficheros observados: ['.respaldo_20261229T223601Z_974de7a6.db.parcial', 'respaldo_
+OK sin ficheros temporales de SQLite en TMPDIR []
+OK CONTROL NEGATIVO: con el método anterior (parcial en claro) el mismo vigilante SÍ ve las sesiones en disco (600 marcas)
+OK fichero final: 0 sesiones, 0 marcas, freelist=0, journal_mode=delete, integridad ok
+OK datos de negocio y cadena de auditoría idénticos al original: solo cambian las sesiones (tablas distintas: ['sessions'])
+OK imagen LF->CRLF (corrupción típica de escritura en texto en Windows) RECHAZADA con error claro
+OK SDDL con «LA»: aceptado si el usuario actual es el Administrador integrado (RID 500)
+OK SDDL con «LA»: rechazado si el usuario actual NO es RID 500
+OK SIGTERM en la fase «antes_de_depurar» (rc=-15; sin limpieza posible con SIGKILL): lo que queda en disco = nada, con 0 marcas de sesión (marcas 0)
+OK SIGKILL en la fase «antes_de_depurar» (rc=-9; sin limpieza posible con SIGKILL): lo que queda en disco = nada, con 0 marcas de sesión (marcas 0)
+OK SIGTERM en la fase «parcial_escrito» (rc=-15; sin limpieza posible con SIGKILL): lo que queda en disco = ['.respaldo_20261229T223602Z_f933080c.db.parcial'], con 0 marcas de sesión (marcas 0)
+OK el residuo de SIGTERM es el .parcial ya depurado (no reutilizable: sin sesiones, abre y pasa integridad)
+OK SIGKILL en la fase «parcial_escrito» (rc=-9; sin limpieza posible con SIGKILL): lo que queda en disco = ['.respaldo_20261229T223603Z_17c548ba.db.parcial'], con 0 marcas de sesión (marcas 0)
+OK el residuo de SIGKILL es el .parcial ya depurado (no reutilizable: sin sesiones, abre y pasa integridad)
+OK origen en modo WAL con una escritura SOLO en el WAL (sin checkpoint): la imagen exportada trae cabecera WAL (2/2), 80 marcas de sesión y esa escritura
+OK origen WAL: destino solo con .db + .sha256 (sin -wal/-shm/-journal/parciales) ['respaldo_20261229T223604Z_14a3ab22.db', 'respaldo_20261229T223604Z_14a3ab22.db.sha256']
+OK origen WAL: cabecera final 1/1 (rollback), integridad ok, 0 sesiones, 0 marcas, datos de negocio idénticos
+OK abrir el respaldo final no crea ficheros auxiliares
+OK restauración sintética del respaldo WAL depurado: aplicada, datos presentes, 0 sesiones, auditoría íntegra, login válido
+OK contenido que no es SQLite → error claro, sin tocar el disco
+OK SQLite sin tabla sessions → error claro (no se publica nada)
+OK un respaldo ya depurado se vuelve a depurar sin cambios de datos (idempotente)
+OK parser SDDL: solo usuario+SYSTEM+Administradores → sin infractores
+OK parser SDDL: Everyone (WD) se detecta como infractor (['WD'])
+OK parser SDDL: Users (BU) se detecta como infractor (['BU'])
+OK parser SDDL: Authenticated Users (AU) se detecta como infractor (['AU'])
+OK parser SDDL: otro usuario se detecta como infractor (['S-1-5-21-1111111111-2222222222-3333333333-1002'])
+OK parser SDDL: DACL nula (todos) se detecta como infractor (['DACL nula'])
+OK parser SDDL: Todos por SID se detecta como infractor (['S-1-1-0'])
+OK parser SDDL: una ACE de DENEGACIÓN a Everyone no cuenta como acceso
+OK Windows (simulado): la carpeta nueva se restringe con icacls /inheritance:r ANTES de crear el primer fichero (orden: icacls en 1, primer open en 3)
+OK Windows (simulado): concede solo al usuario actual y SYSTEM por SID y verifica la ACL
+OK Windows (simulado): el sidecar se escribe en binario con LF (sin CRLF) y la publicación atómica funciona
+OK Windows (simulado): carpeta existente con ACL heredada permisiva (Users/Everyone) → rechazada y vacía Windows: la ruta es accesible a otros principales (BU, WD): no se guarda nada
+OK Windows (simulado): carpeta existente con ACL solo-usuario → aceptada sin modificar su ACL
+OK Windows (simulado): sin icacls el cliente NO guarda nada (fail-closed) y no deja la carpeta creada Windows: icacls no pudo restringir la ruta (FileNotFoundError): no se guarda nad
+OK Windows (simulado): bloqueo transitorio de antivirus en os.replace → se reintenta y se publica (intentos 4)
+OK Windows (simulado): bloqueo permanente → aborta y la limpieza no deja parciales (el parcial ya estaba depurado) []
+OK el procedimiento de prueba real en Windows está documentado (icacls, Defender, restauración)
+## respaldo_remoto_h1 [PASS]
+OK preparación: la BD del servidor simulado tiene sesiones activas (2)
+OK preparación: el respaldo del servidor trae las sesiones (origen del hallazgo H1)
+OK la carpeta de destino queda 0700 (con umask 000) (700)
+OK el SQLite descargado queda 0600 (con umask 000) (600)
+OK el sidecar .sha256 queda 0600
+OK sin ventana de permisos amplios: la carpeta se crea con modo 0700 y los ficheros con O_EXCL y modo 0600
+OK solo quedan el .db y su .sha256 (sin parciales ni journals) ['respaldo_20261229T223604Z_7e093bd7.db', 'respaldo_20261229T223604Z_7e093bd7.db.sha256']
+OK la copia local NO contiene sesiones (0)
+OK no quedan restos de csrf ni de token_hash de las sesiones en el fichero (páginas libres purgadas)
+OK se conservan usuarios, datos y la cadena de auditoría íntegra
+OK el sidecar coincide con el hash del fichero guardado, y el hash del servidor se informa aparte
+OK la BD original del servidor NO se modifica (mismos bytes, sesiones intactas)
+OK carpeta existente accesible a otros (0755): se rechaza, no se cambian sus permisos y no se escribe nada la carpeta de destino es accesible a otros usuarios (755): u
+OK carpeta existente 0700: se usa y conserva sus permisos
+OK si el destino es un fichero: error claro
+OK conexión cortada a mitad (IncompleteRead): aborta con mensaje claro y sin ficheros en el destino (descarga interrumpida (IncompleteRead): no se ha g | None)
+OK tiempo agotado: aborta con mensaje claro y sin ficheros en el destino (descarga interrumpida (TimeoutError): no se ha gua | None)
+OK cuerpo truncado con la cabecera de hash del servidor: aborta con mensaje claro y sin ficheros en el destino (hash distinto: descarga dañada, no se guarda [diag | None)
+OK respuesta sin cabecera de hash: aborta con mensaje claro y sin ficheros en el destino (falta la cabecera X-Backup-SHA256 en la respuesta: | None)
+OK servidor responde 403: aborta con mensaje claro y sin ficheros en el destino (el servidor rechazó la descarga (403): ¿es adminis | None)
+OK contenido que no es SQLite pero con hash coincidente: aborta con mensaje claro y sin ficheros en el destino (el respaldo descargado no es una base SQLite válid | None)
+OK fallo al publicar (disco lleno simulado): no quedan parciales ni sidecars []
+OK Ctrl+C durante la depuración: no queda nada en disco None
+OK la verificación de integridad falla tras depurar: se borra todo []
+OK tras los errores la misma carpeta sirve para una descarga correcta
+OK la copia depurada se acepta como respaldo y se restaura (usuarios y datos recuperados)
+OK tras restaurar no existe ninguna sesión previa y la auditoría verifica
+OK las contraseñas siguen funcionando con la política vigente (login con credenciales sintéticas)
+OK CLI real: descarga correcta contra el servidor cloud con MFA
+OK CLI real: carpeta 0700 y fichero 0600 (700/600)
+OK CLI real: sin sesiones, sin csrf ni cookie/hash de las sesiones vivas del servidor
+OK CLI real: ni contraseña ni OTP en stdout/stderr
+OK el servidor NO se ha tocado: la sesión viva del servidor sigue válida tras la descarga (HTTP 200)
+OK servidor real: conexión cortada a mitad de la descarga → aborta sin dejar nada (descarga interrumpida (IncompleteRead): no se ha guardado nada | None)
+OK la copia depurada se sube y queda PENDIENTE
+OK tras reiniciar: restauración aplicada y el administrador entra con contraseña + TOTP (MFA intacto)
+OK las sesiones anteriores quedan invalidadas tras la restauración (HTTP 401)
+OK logs del servidor: restauración aplicada y sin contraseñas/OTP/secretos
+## simlab_013 [PASS]
+OK 1.1 entorno limpio + SIMULATION=1 → puede arrancar
+OK 1.2 SIMULATION=None → rechazado (solo vale exactamente «1»)
+OK 1.2 SIMULATION='' → rechazado (solo vale exactamente «1»)
+OK 1.2 SIMULATION='0' → rechazado (solo vale exactamente «1»)
+OK 1.2 SIMULATION='true' → rechazado (solo vale exactamente «1»)
+OK 1.2 SIMULATION='yes' → rechazado (solo vale exactamente «1»)
+OK 1.2 SIMULATION='2' → rechazado (solo vale exactamente «1»)
+OK 1.2 SIMULATION=' 1' → rechazado (solo vale exactamente «1»)
+OK 1.3 AMAZON_PRO_STAGING presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_PUBLIC_HOST presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_SPAPI_CLIENT_ID presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_SPAPI_REFRESH_TOKEN presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_ADS_CLIENT_SECRET presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_LIVE_SPAPI presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_DB presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_SEED_KEY presente → arranque rechazado y SIN revelar su valor
+OK 1.3 KEEPA_API_KEY presente → arranque rechazado y SIN revelar su valor
+OK 1.3 OPENAI_API_KEY presente → arranque rechazado y SIN revelar su valor
+OK 1.3 ANTHROPIC_API_KEY presente → arranque rechazado y SIN revelar su valor
+OK 1.3 RENDER presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_SIM_LLM_ENABLE presente → arranque rechazado y SIN revelar su valor
+OK 1.3 AMAZON_PRO_ADMIN_PASSWORD presente → arranque rechazado y SIN revelar su valor
+OK 1.4 variable prohibida VACÍA no bloquea (no hay secreto)
+OK 1.5 guarda de EJECUCIÓN: una credencial aparecida tras el arranque corta la llamada
+OK 1.6 construir un adaptador fuera del modo simulación falla (fail-closed)
+OK 1.7 el servicio web no arranca con SIMULATION definida
+OK 1.8 la CLI se niega con STAGING (código 2, mensaje fail-closed)
+OK 1.9 la CLI funciona en entorno limpio
+OK 1.10 NoNetwork: cualquier conexión se bloquea durante la simulación
+OK 1.11 NoNetwork restaura la red al salir
+OK 1.12 el laboratorio no importa módulos de red ni de la aplicación (urllib/http/requests/store/server)
+OK 1.13 no hay URLs reales ni credenciales en el código del laboratorio
+OK 2.1 paginación: se recorren todas las páginas y las unidades coinciden con el mundo
+OK 2.2 pedidos sintéticos: ids «SIM-», SKU «SIM-», sin ASIN reales
+OK 2.3 NextToken de otra consulta → 400
+OK 2.4 NextToken inválido → 400
+OK 2.5 causalidad: no devuelve pedidos del futuro
+OK 2.6 informe de Ads del día en curso aún no disponible (retraso de 1 día)
+OK 2.7 precios de SP-API: solo la oferta propia (sin competidores)
+OK 2.8 competidores: feed SIMULADO aparte, con procedencia explícita «NO procede de SP-API»
+OK 2.9 contratos documentados con versión y aproximación para cada fuente
+OK 2.10 límite de ritmo: aparecen 429, el cliente respeta Retry-After avanzando el reloj simulado y termina bien
+OK 2.11 5xx persistente: reintentos agotados → NO completo, sin datos inventados
+OK 2.12 5xx intermitente: el reintento con backoff lo supera
+OK 2.13 timeouts: reintenta y el reloj SIMULADO avanza (no se duerme de verdad)
+OK 2.14 duplicados: se detectan y se eliminan (unidades exactas)
+OK 2.15 datos incompletos: el día queda marcado NO verificado (no se tratan como hechos)
+OK 2.16 retardo inyectado: avanza el reloj simulado
+OK 2.17 conciliación pedidos↔finanzas sin diferencias en datos sanos
+OK 2.18 conciliación detecta faltantes, duplicados e importes distintos
+OK 3.1 mismo mundo con misma semilla → series idénticas
+OK 3.2 semilla distinta → mundo distinto
+OK 3.3 DETERMINISMO: dos ejecuciones completas con la misma semilla dan el MISMO hash de informe
+OK 3.4 otra semilla → otro hash
+OK 3.5 el informe no contiene tiempos de pared dentro del hash (van aparte y rotulados como no reproducibles)
+OK 4.1 existen los 10 escenarios mínimos + el normal
+OK 4.2 acos_alto: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 caida_ventas: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 conflicto_agentes: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 devoluciones: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 fallo_api: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 lanzamiento: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 margen_negativo: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 pico_demanda: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 precio_competidor: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.2 rotura_stock: recall 100 % (cada evento real se detecta) y precisión 100 % con la semilla de referencia
+OK 4.3 normal: 0 alertas y 0 falsas alarmas
+OK 4.4 lanzamiento: se reconoce el lanzamiento y NO se alerta caída/pico/ACOS durante la rampa
+OK 4.5 baseline ingenuo: peor precisión agregada que las reglas (misma verdad de terreno)
+OK 4.6 fallo de API: días no verificados SIN rellenar con ceros y 0 alertas comerciales durante la caída
+OK 4.7 fallo de API: el baseline (ceros por datos ausentes) produce falsas alarmas y las reglas no
+OK 4.8 conflicto: Precios vs Margen detectado y resuelto a favor de Margen como se esperaba
+OK 4.9 conflicto: la acción vetada habría provocado pérdida (contrafactual de pérdida evitada > 0)
+OK 4.10 el competidor lo aporta un feed simulado y la evidencia lo declara
+OK 5.1 error de previsión (sMAPE) calculado y acotado en todos los escenarios
+OK 5.2 la previsión de las reglas supera al baseline plano en media
+OK 5.3 margen estimado con supuestos declarados y error frente al real acotado
+OK 5.4 latencia de detección en días de simulación (reproducible) ≤ 10 en todos los escenarios
+OK 5.5 cobertura de evidencia 100 %: toda alerta cita evidencia VERIFICADA que resuelve
+OK 5.6 cumplimiento de permisos 100 % y pruebas negativas superadas
+OK 5.7 conflictos entre agentes contabilizados (detectados/esperados/bloqueos por calidad de datos)
+OK 5.8 falsas alarmas contabilizadas por escenario con su lista
+OK 5.9 informe Markdown generado con limitaciones y etiquetas SINTÉTICO/FICTICIA
+OK 5.10 robustez: con otras 3 semillas recall 100 %, precisión ≥ 80 % y siempre mejor que el baseline
+OK 6.1 trazabilidad dato→diagnóstico→propuesta: evidencia, supuestos, cifras y propuesta estructurada
+OK 6.2 …→aprobación FICTICIA→resultado contrafactual (todas las acciones del libro lo traen)
+OK 6.3 ninguna acción escribe fuera del libro: sandbox_only y real_write=False
+OK 6.4 sim-viewer no puede aprobar
+OK 6.4 nadie no puede aprobar
+OK 6.5 aprobador y admin sí; reintento idempotente
+OK 6.6 el libro registra los intentos rechazados
+OK 6.7 durante la caída el día fallido NO existe (None, nunca 0) y se bloquea lo comercial
+OK 6.8 al recuperarse la API se RETRO-RELLENA con datos verificados y conciliados (unidades = mundo)
+OK 7.1 IA externa DESACTIVADA, 0 llamadas, 0 coste y agentes rotulados como reglas
+OK 7.2 el proveedor de modelo lanza «desactivada» si alguien lo invoca
+OK 7.3 interruptor de parada: presupuesto deniega siempre con kill switch
+OK 7.4 presupuesto 0 por defecto: nunca permite llamadas
+OK 7.5 pedir IA por entorno no la activa (variable prohibida y sin cliente de red)
+OK 7.6 el informe declara agentes = reglas deterministas y IA externa desactivada
+OK 7.7 independencia: el laboratorio no lee la BD ni los datos de la demo (sin referencias a store/db/data.js/dash7calc)
+## sin_red_guard [PASS]
+OK destino externo (IPv4 literal) bloqueado
+OK destino externo por nombre bloqueado (sin resolver DNS)
+OK urllib hacia un host de integración bloqueado
+OK loopback permitido
+OK localhost y ::1 clasificados como locales; IP y nombre externos no (sin depender de IPv4/IPv6 del SO)
+## spapi_controls [PASS]
+PASS SP-API: autenticación, límites, roles, cookies, CSRF y logs
+## spapi_mfa [PASS]
+## v070_security [PASS]
+OK sin sesión: los 4 endpoints GET → 401
+OK sin sesión: POST → 401/403, nunca 200 ni 500
+OK usuario sin acceso al catálogo → 403 en los 4 endpoints
+OK usuario con acceso (analista) puede LEER los 4 endpoints
+OK POST con sesión pero sin CSRF → 403
+OK POST con CSRF falso → 403
+OK POST con CSRF válido: no hay escritura v07 → 404 (no 200/500)
+OK PUT/DELETE/PATCH → nunca 200 ni 500
+OK entradas hostiles en product (10×3): sin 500, sin traza, sin rutas, sin inyección de cabeceras (ok)
+OK fmt 'xml' → 400 limpio, sin traza ni inyección
+OK fmt 'md%0d%0aX-Ev' → 400 limpio, sin traza ni inyección
+OK fmt 'MD' → 400 limpio, sin traza ni inyección
+OK fmt '../x' → 400 limpio, sin traza ni inyección
+OK fmt 'aaaaaaaaaaaa' → 400 limpio, sin traza ni inyección
+OK fmt '' → 200 (por defecto json), sin traza ni inyección
+OK parámetros repetidos (?product=A&product=B) → respuesta válida, sin 500
+OK ruta desconocida y path traversal → 404 sin traza
+OK cuerpo de 3 MB en POST → rechazado/ignorado sin 500 ni caída (413)
+OK ninguna respuesta contiene la clave centinela (Keepa/OpenAI) ni 'api_key' ni rutas del servidor
+OK md: Content-Type text/markdown, attachment, filename seguro, nosniff
+OK json: Content-Type application/json y nosniff
+OK solo lectura: ningún endpoint v07 creó tareas, decisiones ni llamadas Keepa
+OK el 401 no filtra datos del producto
+## v100_persistencia [PASS]
+OK BD sana: integridad ok y auditoría íntegra
+OK respaldo creado con SHA-256 y verificado
+OK el hash del sidecar coincide con el fichero
+OK reabrir la BD conserva los datos y la cadena
+OK BD manipulada: se detecta la cadena de auditoría rota
+OK no se respalda una BD no íntegra
+OK restauración OK y verificada
+OK tras restaurar: datos originales y cadena íntegra
+OK respaldo alterado rechazado por hash
+OK respaldo sin hash/inexistente rechazado
+OK BD corrupta: fallo controlado con mensaje claro
+OK BD corrupta: el fichero no se borra ni se modifica
+OK BD inexistente: apertura permitida (se creará nueva)
+OK una BD corrupta se recupera desde respaldo (queda copia de la corrupta)
+OK el servidor NO arranca con una BD corrupta (y no la toca)
+OK el servidor arranca con la BD restaurada
+## v100_respaldo_cloud [PASS]
+OK Sergio ordena un lanzamiento (dato a conservar)
+OK Sergio NO puede descargar respaldos (solo administrador)
+OK sin sesión no hay descarga de respaldo
+OK el administrador descarga un respaldo FUERA del disco del servidor, con hash e integridad verificados
+OK el respaldo descargado es independiente de la BD del servidor (otro fichero, otro disco lógico)
+OK tras perder el disco: el servicio arranca vacío (sin las tareas)
+OK el respaldo se sube y queda PENDIENTE (no toca la BD en uso)
+OK antes de reiniciar la BD en uso no cambia
+OK tras reiniciar: restauración aplicada, tareas y usuarios recuperados
+OK la restauración deja copia previa y archiva el pendiente
+OK hash falso, fichero que no es SQLite y BD con auditoría manipulada son rechazados (400) y no quedan pendientes (c3=400)
+OK contenido no base64 → 400
+OK rotación: las contraseñas nuevas funcionan
+OK rotación: las contraseñas antiguas dejan de funcionar
+OK rotación: los datos se conservan
+OK rotación: las sesiones abiertas antes quedan cerradas
+OK rotación auditada y SIN contraseñas en los logs
+OK recuperación del administrador sin chat: nueva contraseña desde el panel + ROTATE
+OK una contraseña de rotación demasiado corta se omite (no se cambia nada)
+OK rotación de un usuario inexistente se omite sin fallar el arranque y no crea usuarios
+## viewer [PASS]
+OK admin de staging y auditor (viewer) inician sesión
+OK /api/me informa role=viewer (el rol real, no el efectivo)
+OK el usuario viewer existe con rol viewer en la BD
+OK 168 rutas POST × 3 variantes de CSRF → siempre 403 para viewer (fallos: [])
+OK POST sin cookie de sesión de viewer sigue siendo 401/403 (no se abre nada)
+OK PUT/DELETE/PATCH de viewer → 403
+OK ninguna tabla de datos cambió tras todos los intentos de escritura
+OK los intentos quedan auditados (viewer.write_blocked)
+OK cierre de sesión (logout) sí está permitido al viewer
+OK segunda barrera api v06: handle(POST) de viewer → PermissionError
+OK segunda barrera api v07: handle(POST) de viewer → PermissionError
+OK segunda barrera api k4: handle(POST) de viewer → PermissionError
+OK _v06 rechaza método no-GET con s.viewer
+OK 52 rutas GET: fuera de las restringidas, el viewer recibe el mismo estado HTTP que el admin (diferencias inesperadas: [])
+OK las 11 rutas restringidas responden 403 al viewer (lista cerrada en el servidor; antes dependía de elevarlo a administrador)
+OK ninguna respuesta contiene contraseñas, hashes ni claves ([])
+OK EXCEPCIÓN DE SECRETOS: el viewer NO puede descargar el respaldo (contiene hashes y sesiones) → 403; el admin sí → 200
+OK /api/ai/usage y /api/keepa/status YA NO son legibles por el viewer (403) y el admin sí las lee
+OK recorrer todas las pantallas (GET) no escribe en ninguna tabla de datos
+OK la etiqueta «STAGING · DATOS SINTÉTICOS · NO USAR PARA DECISIONES REALES» está en el HTML servido (antes de iniciar sesión)
+OK cabecera X-Env: staging
+OK navegación completa visible (12 pestañas)
+OK enabled_connectors() vacío aunque AMAZON_PRO_CONNECTORS=keepa,sp-api,ads
+OK lista blanca de salida vacía (sin Internet)
+OK IA y Keepa forzados a desactivados en staging
+OK estado de conexiones: ningún conector CONECTADO/HABILITADO
+OK conectores: POST /api/connectors/test → 403 incluso con token de admin
+OK con KEEPA_API_KEY definida, staging NO arranca (y no imprime su valor)
+OK con OPENAI_API_KEY definida, staging NO arranca (y no imprime su valor)
+OK con ANTHROPIC_API_KEY definida, staging NO arranca (y no imprime su valor)
+OK con AMAZON_PRO_SPAPI_CLIENT_ID definida, staging NO arranca (y no imprime su valor)
+OK UI: api() no envía escrituras del viewer y lockUi desactiva controles de escritura
+## dash7_auth [FAIL]
+OK contrato: contexto válido aceptado
+OK contrato: país incompatible con región, línea/periodo fuera de catálogo, campos extra, sub sin PHIVITAL y tipos erróneos → rechazados

@@ -113,6 +113,10 @@ jobs:
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/canal_e2e_018_test.py
       - name: "E2E en Chrome real (AHT-PRO-019): tarjeta «Unidades en inventario», detalle bajo demanda, sin duplicar stock por canal"
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/inventario_e2e_019_test.py
+      - name: "E2E en Chrome real (dashboard AHT, PRO-021): filtros, 16:9 sin desplazamiento (1920x1080, 1440x900, 390x844); no reescribe capturas en CI"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/dash7_test.py
+      - name: "E2E en Chrome real (dashboard AHT, PRO-021): modo DATOS DE AHT sin datos inventados y sin red externa"
+        run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/dash7_auth_test.py
       - name: "E2E en Chrome real (AHT-PRO-020): inventario PERSISTENTE, frescura/estado de fuente, ingesta posterior visible"
         run: CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable)" tools/ci_sin_red.sh python tests/inventario_e2e_020_test.py
 
