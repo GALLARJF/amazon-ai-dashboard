@@ -1,0 +1,3 @@
+Asunto: [SIMULACRO] AHT seguridad · simulacro · alerta #1798583721 · 2026-12-29T22:35:21Z
+Message-ID: <179858372188.20637.13951145528776197801.alerta1798583721@example.invalid>
+SIMULACIÓN EN SECO: no se ha enviado ningún correo (falta --confirmar-envio).

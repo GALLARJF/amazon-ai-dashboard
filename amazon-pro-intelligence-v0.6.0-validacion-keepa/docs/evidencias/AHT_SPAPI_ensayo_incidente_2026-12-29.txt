@@ -1,0 +1,5 @@
+2026-12-29T22:35:13+00:00 Detección: aviso inyectado de exposición de un refresh token ficticio.
+2026-12-29T22:35:13+00:00 Clasificación: crítica en el escenario; sin datos de Amazon en el ejercicio.
+2026-12-29T22:35:13+00:00 Contención: conector deshabilitado y credencial antigua rechazada por el emisor ficticio.
+2026-12-29T22:35:13+00:00 Comunicación: se activaría la evaluación DPP en un incidente real; ejercicio sin envío.
+2026-12-29T22:35:13+00:00 PASS: lectura recuperada con la credencial ficticia nueva; cero conexiones externas.

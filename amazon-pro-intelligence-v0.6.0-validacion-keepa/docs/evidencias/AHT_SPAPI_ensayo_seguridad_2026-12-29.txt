@@ -1,0 +1,10 @@
+{"event": "security.alert", "id": 1, "rule": "account_locked", "severity": "warning"}
+{"event": "security.alert", "id": 2, "rule": "backup_failed", "severity": "critical"}
+{"event": "security.delivery", "id": 1, "slot": 1, "state": "simulated"}
+{"event": "security.delivery", "id": 1, "slot": 2, "state": "simulated"}
+{"event": "security.delivery", "id": 2, "slot": 1, "state": "simulated"}
+{"event": "security.delivery", "id": 2, "slot": 2, "state": "retry"}
+{"event": "security.delivery", "id": 2, "slot": 3, "state": "simulated"}
+{"event": "security.delivery", "id": 2, "slot": 2, "state": "simulated"}
+ALERTAS PASS: 2 destinatarios, 3 en críticas, reintento aislado, cero SMTP
+{"drill": "PASS", "rpo_seconds": 0.211, "rto_seconds": 0.003, "post_snapshot_records_lost": 1, "audit_rows": 7, "archive_bytes": 131496}
