@@ -26,7 +26,7 @@ Servicio y disco no cambian (sin coste); solo cambian rama y variables. **Hecho 
 9. Restauración local de prueba: `Measure-Command { python -m tools.copia_externa restore --db PRUEBA.db --archive Frankfurt-STAGING-ACTUAL.aht --key PRIVADA.pem --sha256 <HASH> }` (clave y frase solo en su estación) → `integridad=True`, filas de auditoría, RTO. Borrar `PRUEBA.db`. **E10 histórico (copia del 27/12) no sustituye esta copia actual.**
 
 **C. Cambio y despliegue (SOLO con autorización expresa de José en ese momento)**
-10. Repetir `ls-remote` (≤5 min) y `comprobar_despliegue.py despues` no aplica aún. Panel: rama → `candidate/pro-020` (autoDeploy sigue OFF), aplicar variables §1, **desplegar manualmente**. Claude no despliega.
+10. Repetir `ls-remote` (≤5 min) y confirmar que sigue = SHA aprobado. Panel: rama → `candidate/pro-020` (autoDeploy sigue OFF), aplicar variables §1, **desplegar manualmente**. Claude no despliega.
 11. `comprobar_despliegue.py despues --sha 364aaabf… --sha-desplegado <SHA que muestra Render>` → debe coincidir.
 
 **D. Migración de la BD DEMO (nueva, aislada; la BD anterior no se toca)**
