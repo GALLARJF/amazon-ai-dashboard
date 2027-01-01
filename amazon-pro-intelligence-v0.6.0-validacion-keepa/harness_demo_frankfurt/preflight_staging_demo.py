@@ -3,7 +3,7 @@
 Solo stdlib. No contacta con ningún proveedor ni abre ninguna BD. Entrada y salida SANITIZADAS: nombres de variable, valores NO secretos, "SET"/"UNSET", PASS/FAIL. Nunca valores ni huellas de secretos.
 Subcomandos:
   metadatos   --env FICHERO.env --salida META.json        Convierte un .env LOCAL (copia del panel, fuera de GitHub) en metadatos sanitizados.
-  verificar   --servicio S.json --anterior A.json --demo D.json --sha SHA --cabeza-rama SHA --leido-en ISO [--max-segundos 300]   → P1..P4 + reglas DEMO; rc≠0 si FAIL.
+  verificar   --servicio S.json --anterior A.json --demo D.json --sha SHA --cabeza-rama SHA --leido-en ISO [--max-segundos 300] [--raiz-demo /data/demo-pro020]   → P1..P4 + reglas DEMO; rc≠0 si FAIL.
   comparar-factor --nombre VARIABLE                       Pide DOS valores (getpass) y dice solo IGUAL/DISTINTO (nada se guarda ni se imprime).
 S.json (lo anota el operador desde el panel): {"nombre","region","autoDeploy","rootDir","rama","sha_desplegado","disco":{"mountPath","sizeGB"},"workers":0,"cron":0,"dominio_publico"}"""
 import argparse, datetime, getpass, json, posixpath, re, sys
@@ -36,7 +36,10 @@ def sanitizar_env(texto):
     return out
 
 
-def verificar(servicio, ant, dem, sha, cabeza, leido_en, max_s=300, ahora=None):
+RAIZ_DEMO_POR_DEFECTO = "/data/demo-pro020"
+
+
+def verificar(servicio, ant, dem, sha, cabeza, leido_en, max_s=300, ahora=None, raiz=RAIZ_DEMO_POR_DEFECTO):
     r = []  # (id, estado, detalle)
     def add(i, ok, d): r.append((i, "PASS" if ok else "FAIL", d))
     # P1 · SHA aprobado = cabeza remota leída hace poco
@@ -70,17 +73,22 @@ def verificar(servicio, ant, dem, sha, cabeza, leido_en, max_s=300, ahora=None):
     add("P3.viewer_coherente", not _set(dem, "AMAZON_PRO_SEED_VIEWERS") and not _set(dem, "AMAZON_PRO_SEED_USERS") and not any(k.startswith("AMAZON_PRO_PASSWORD_") and _set(dem, k) for k in dem),
         "sin SEED_VIEWERS/SEED_USERS/PASSWORD_* heredados: el viewer DEMO se crea nuevo (alta por invitación) y es solo lectura; el viewer antiguo no se reutiliza")
     add("P3.sin_viewer_produccion", dem.get("AMAZON_PRO_VIEWER_PRODUCCION") not in ("1", "true"), "VIEWER_PRODUCCION no activa")
-    # P4 · aislamiento de BD y copias bajo /data/demo
+    # P4 · aislamiento: RAÍZ NUEVA e independiente de la raíz REAL anterior (no se asume: se deriva de las rutas declaradas del entorno anterior)
+    raiz = _n(raiz)
     db = _n(dem.get("AMAZON_PRO_DB")); bk = _n(dem.get("AMAZON_PRO_BACKUP_DIR")); inv = _n(dem.get("AMAZON_PRO_INVENTARIO_DB"))
-    adb = _n(ant.get("AMAZON_PRO_DB") or "/app/data/amazon_pro.db"); abk = _n(ant.get("AMAZON_PRO_BACKUP_DIR") or posixpath.join(posixpath.dirname(adb), "backups"))
+    adb = _n(ant.get("AMAZON_PRO_DB")); abk = _n(ant.get("AMAZON_PRO_BACKUP_DIR")); ainv = _n(ant.get("AMAZON_PRO_INVENTARIO_DB"))
+    add("P4.rutas_anteriores_declaradas_rollback_exacto", bool(adb) and bool(abk), "anterior: DB=%s BACKUP_DIR=%s (deben venir declaradas del entorno real; sin ellas el rollback no es exacto)" % (adb or "NO DECLARADA", abk or "NO DECLARADO"))
+    prev = [x for x in (adb, abk, ainv, posixpath.dirname(adb) if adb else "") if x]
+    add("P4.raiz_valida", raiz.startswith("/data/") and raiz != "/data" and ".." not in raiz, "raíz DEMO %s (bajo /data, nunca /data)" % raiz)
+    add("P4.raiz_independiente_de_anterior_real", bool(prev) and not any(_dentro(x, raiz) or _dentro(raiz, x) for x in prev), "la raíz nueva ni contiene ni está contenida en ninguna ruta real anterior (%s)" % ", ".join(prev) if prev else "sin rutas anteriores")
     for etiqueta, ruta in (("DB", db), ("BACKUP_DIR", bk), ("INVENTARIO_DB", inv)):
-        add("P4.%s_bajo_data_demo" % etiqueta, _dentro(ruta, "/data/demo") and ruta != "/data/demo", "%s=%s (debe vivir bajo /data/demo)" % (etiqueta, ruta or "SIN DEFINIR"))
-    add("P4.BD_distinta_de_la_anterior", bool(db) and db != adb and not _dentro(db, posixpath.dirname(adb)) or (bool(db) and _dentro(db, "/data/demo") and not _dentro(adb, "/data/demo")), "BD DEMO ≠ BD anterior")
-    add("P4.copias_no_compartidas", bool(bk) and not (_dentro(bk, abk) or _dentro(abk, bk)), "la rotación de copias de DEMO no puede borrar las de la BD anterior")
-    add("P4.restore_pendiente_separado", bool(db) and posixpath.dirname(db) != posixpath.dirname(adb), "restore/pendiente.db de DEMO distinto del de la configuración anterior")
+        add("P4.%s_bajo_raiz_nueva" % etiqueta, bool(ruta) and _dentro(ruta, raiz) and ruta != raiz, "%s=%s (debe vivir bajo %s)" % (etiqueta, ruta or "SIN DEFINIR", raiz))
+    add("P4.BD_distinta_de_la_anterior", bool(db) and db != adb, "BD DEMO ≠ BD anterior (%s)" % adb)
+    add("P4.copias_no_compartidas", bool(bk) and bool(abk) and not (_dentro(bk, abk) or _dentro(abk, bk)), "la rotación de copias de DEMO no puede borrar las de la BD anterior")
+    add("P4.restore_pendiente_separado", bool(db) and bool(adb) and posixpath.dirname(db) != posixpath.dirname(adb), "restore/pendiente.db de DEMO distinto del de la configuración anterior")
     for k in ("AMAZON_PRO_ADMIN_PASSWORD", "AMAZON_PRO_MFA_CONFIG", "AMAZON_PRO_SEED_KEY"):
         add("P4.%s_presente" % k, _set(dem, k), "definido (SET); que sea NUEVO se confirma con `comparar-factor`, nunca por hash")
-    add("P4.ONBOARDING_1", dem.get("AMAZON_PRO_ONBOARDING") == "1", "alta por invitación con custodia cifrada de factores (exige SEED_KEY y MFA_CONFIG nuevos)")
+    add("P4.ONBOARDING_1", dem.get("AMAZON_PRO_ONBOARDING") == "1", "alta por invitación (únicas escrituras admitidas con STAGING=1: login/logout y endpoints de identidad; el resto POST → 403)")
     ok_all = all(e in ("PASS", "EXTERNO") for _, e, _ in r)
     return ok_all, r
 
@@ -90,7 +98,7 @@ def main(argv):
     m = sp.add_parser("metadatos"); m.add_argument("--env", required=True); m.add_argument("--salida", required=True)
     v = sp.add_parser("verificar")
     for k in ("servicio", "anterior", "demo", "sha", "cabeza-rama", "leido-en"): v.add_argument("--" + k, required=True)
-    v.add_argument("--max-segundos", type=int, default=300)
+    v.add_argument("--max-segundos", type=int, default=300); v.add_argument("--raiz-demo", default=RAIZ_DEMO_POR_DEFECTO)
     f = sp.add_parser("comparar-factor"); f.add_argument("--nombre", required=True)
     x = a.parse_args(argv)
     if x.c == "metadatos":
@@ -100,7 +108,7 @@ def main(argv):
         a1 = getpass.getpass("Valor ANTERIOR de %s: " % x.nombre); a2 = getpass.getpass("Valor DEMO de %s: " % x.nombre)
         print("IGUAL (FAIL: debe ser distinto)" if a1 == a2 else "DISTINTO (PASS)"); return 0 if a1 != a2 else 1
     L = lambda p: json.load(open(p, encoding="utf-8"))
-    ok, r = verificar(L(x.servicio), L(x.anterior), L(x.demo), x.sha, getattr(x, "cabeza_rama"), x.leido_en, x.max_segundos)
+    ok, r = verificar(L(x.servicio), L(x.anterior), L(x.demo), x.sha, getattr(x, "cabeza_rama"), x.leido_en, x.max_segundos, raiz=x.raiz_demo)
     print(json.dumps({"ok": ok, "comprobaciones": [{"id": i, "estado": e, "detalle": d} for i, e, d in r]}, ensure_ascii=False, indent=1)); return 0 if ok else 1
 
 
